@@ -62,6 +62,112 @@ export function AiResultDialog({ open, title, status, elapsed, error, html, acti
 }
 
 // ---------------------------------------------------------------------------
+// Edit with AI: review each targeted change (before / after), keep the ones
+// you want, and apply them in place. Nothing changes until "Apply".
+// ---------------------------------------------------------------------------
+const EDIT_KIND = {
+  replace: ["Changed", "border-blue-200 bg-blue-50 text-blue-700"],
+  insert_after: ["Added", "border-emerald-200 bg-emerald-50 text-emerald-700"],
+  delete: ["Removed", "border-red-200 bg-red-50 text-red-700"],
+};
+
+export function EditAiDialog({ open, status, elapsed, error, edits = [], instructions, onApply, onRegenerate, onClose, onStop }) {
+  const [skip, setSkip] = useState({});
+  useEffect(() => {
+    if (open) setSkip({});
+  }, [open, edits]);
+  const chosen = edits.filter((_, i) => !skip[i]);
+  const none = status === "done" && !edits.length;
+
+  return (
+    <Modal
+      open={open}
+      onClose={status === "running" ? undefined : onClose}
+      size="lg"
+      title="Edit with AI"
+      subtitle={
+        status === "done" && edits.length
+          ? `${edits.length} change${edits.length === 1 ? "" : "s"} proposed · untick any you do not want`
+          : instructions
+      }
+      bodyClassName="bg-slate-50 p-4 sm:p-6"
+      footer={
+        status === "running" ? null : (
+          <>
+            <Btn variant="ghost" onClick={onClose}>{none ? "Close" : "Discard"}</Btn>
+            {onRegenerate && <Btn onClick={onRegenerate}>↻ Try again</Btn>}
+            {status === "done" && edits.length > 0 && (
+              <Btn variant="primary" disabled={!chosen.length} onClick={() => onApply(chosen)}>
+                Apply {chosen.length} change{chosen.length === 1 ? "" : "s"}
+              </Btn>
+            )}
+          </>
+        )
+      }
+    >
+      {status === "running" && <GeneratingPanel label="Finding what needs to change" elapsed={elapsed} onCancel={onStop} />}
+      {status === "error" && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
+          <p className="font-semibold">The AI could not complete this request.</p>
+          <p className="mt-1">{error}</p>
+          <p className="mt-2">Nothing in your document was changed.</p>
+        </div>
+      )}
+      {none && (
+        <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+          <p className="font-semibold text-slate-900">No changes needed.</p>
+          <p className="mt-1">The document already matches your instructions:</p>
+          <p className="mt-2 italic text-slate-600">“{instructions}”</p>
+        </div>
+      )}
+      {status === "done" && edits.length > 0 && (
+        <div className="max-h-[62vh] space-y-3 overflow-y-auto pr-1">
+          {edits.map((e, i) => {
+            const [kind, kindCls] = EDIT_KIND[e.action] || EDIT_KIND.replace;
+            const on = !skip[i];
+            return (
+              <div key={`${e.block}-${e.action}-${i}`} className={`rounded-xl border bg-white p-3 transition ${on ? "border-slate-200" : "border-slate-200 opacity-50"}`}>
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() => setSkip((s) => ({ ...s, [i]: on }))}
+                    className="mt-1 h-4 w-4 shrink-0 accent-blue-600"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge className={kindCls}>{kind}</Badge>
+                      <span className="text-sm font-medium text-slate-800">{e.summary || `${kind} block ${e.block}`}</span>
+                    </span>
+                    {e.action === "insert_after" && (
+                      <span className="mt-1 block truncate text-xs text-slate-500">After: {e.anchor}</span>
+                    )}
+                  </span>
+                </label>
+                <div className={`mt-3 grid gap-3 ${e.action === "replace" ? "sm:grid-cols-2" : ""}`}>
+                  {e.action !== "insert_after" && (
+                    <div>
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Before</p>
+                      <Rendered html={e.before} className={`!p-3 text-sm ${e.action === "delete" ? "line-through" : ""} !border-red-100 !bg-red-50/40`} />
+                    </div>
+                  )}
+                  {e.action !== "delete" && (
+                    <div>
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">After</p>
+                      <Rendered html={e.html} className="!border-emerald-100 !bg-emerald-50/40 !p-3 text-sm" />
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Review: local statistics + AI proofreading
 // ---------------------------------------------------------------------------
 const TYPE_STYLE = {

@@ -2437,22 +2437,32 @@ export default function AddOrEditTopicForm({
             }}
           >
             <Typography variant="body2" sx={{ color: "#475569" }}>
-              {title.trim()
+              {plainText(content)
+                ? <><strong>Edit with AI</strong> changes only the parts you describe. <strong>Regenerate</strong> rewrites the whole lesson. You review every change before it is applied.</>
+                : title.trim()
                 ? <>AI can write the complete lesson for <strong>{title.trim()}</strong> using the course and chapter context. You review it before it is added.</>
                 : "Enter the topic title, then let AI write the lesson content."}
             </Typography>
-            <Button
-              variant="contained"
-              disabled={!title.trim()}
-              onClick={() => advEditorRef.current?.generateWithAi?.()}
-              sx={{
-                background: "linear-gradient(90deg, #7c3aed 0%, #2563eb 100%)",
-                fontWeight: 700,
-                textTransform: "none",
-              }}
-            >
-              ✨ {plainText(content) ? "Regenerate with AI" : "Generate with AI"}
-            </Button>
+            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+              {/* With content: edit only what is needed first; full regenerate second */}
+              {plainText(content) && (
+                <Button
+                  variant="contained"
+                  onClick={() => advEditorRef.current?.editWithAi?.()}
+                  sx={{ bgcolor: "#2563eb", "&:hover": { bgcolor: "#1d4ed8" }, fontWeight: 700, textTransform: "none" }}
+                >
+                  Edit with AI
+                </Button>
+              )}
+              <Button
+                variant={plainText(content) ? "outlined" : "contained"}
+                disabled={!title.trim()}
+                onClick={() => advEditorRef.current?.generateWithAi?.()}
+                sx={{ fontWeight: 700, textTransform: "none" }}
+              >
+                {plainText(content) ? "Regenerate with AI" : "Generate with AI"}
+              </Button>
+            </Box>
           </Box>
 
           {hasDraft && topic && (

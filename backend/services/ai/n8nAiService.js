@@ -47,7 +47,34 @@ export const callbackToken = (jobId) =>
     .digest("hex")
     .slice(0, 40);
 
-const JSON_TYPES = new Set(["structure", "chapter", "outline-topic", "topics", "lesson", "course-details", "review", "assist-json"]);
+const JSON_TYPES = new Set(["structure", "chapter", "outline-topic", "topics", "lesson", "course-details", "review", "assist-json", "edit"]);
+
+const EDIT_ACTIONS = new Set(["replace", "insert_after", "delete"]);
+
+// Keep only well-formed edits that point at a real block. An empty list is a
+// valid answer ("nothing needs to change").
+const normalizeEdits = (parsed, blockCount = Infinity) => {
+  const list = Array.isArray(parsed) ? parsed : parsed?.edits;
+  if (!Array.isArray(list)) throw new Error("The AI response did not contain any edits. Please try again.");
+  return list
+    .map((e) => {
+      const action = EDIT_ACTIONS.has(e?.action) ? e.action : "replace";
+      return {
+        block: Number(e?.block),
+        action,
+        html: action === "delete" ? "" : toCleanHtml(String(e?.html ?? "")),
+        summary: String(e?.summary ?? "").trim().slice(0, 300),
+      };
+    })
+    .filter(
+      (e) =>
+        Number.isInteger(e.block) &&
+        e.block >= (e.action === "insert_after" ? 0 : 1) &&
+        e.block <= blockCount &&
+        (e.action === "delete" || e.html)
+    )
+    .slice(0, 100);
+};
 
 const OUTLINE_TYPES = new Set(["structure", "chapter", "outline-topic", "topics"]);
 
@@ -119,6 +146,9 @@ const processOutput = (type, raw, input = {}) => {
     const review = normalizeReview(parsed);
     if (!review) throw new Error("The AI response did not contain a review.");
     return { review };
+  }
+  if (type === "edit") {
+    return { edits: normalizeEdits(parsed, input?.blockCount) };
   }
   if (type === "assist-json") {
     const items = normalizeAssistJson(parsed);

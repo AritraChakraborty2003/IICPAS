@@ -11,8 +11,8 @@ export const RIBBON_HEIGHT = "h-[104px]";
 
 export const RibbonGroup = ({ label, children, className = "" }) => (
   <div className={`flex h-full shrink-0 flex-col border-r border-slate-200 px-2 last:border-r-0 ${className}`}>
-    <div className="flex h-[80px] items-center gap-0.5">{children}</div>
-    <div className="h-4 truncate text-center text-[11px] leading-4 text-slate-500">{label}</div>
+    <div className="flex h-[80px] shrink-0 items-center gap-0.5">{children}</div>
+    <div className="h-4 shrink-0 truncate text-center text-[11px] leading-4 text-slate-500">{label}</div>
   </div>
 );
 

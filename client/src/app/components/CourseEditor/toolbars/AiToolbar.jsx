@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import {
+  MdEditDocument,
   MdDescription,
   MdPostAdd,
   MdEditNote,
@@ -43,6 +44,7 @@ export default function AiToolbar({ api }) {
   return (
     <>
       <RibbonGroup label="Generate">
+        <BigBtn icon={<MdEditDocument />} label="Edit with AI" title="Describe what to check or change; only those parts are edited and you review each change" onClick={api.ai.edit} />
         {ctx.kind && (
           <BigBtn icon={<MdDescription />} label={`Generate ${KIND_LABEL[ctx.kind] || "Content"}`} title="Write the complete content from the title and course context" onClick={api.ai.full} />
         )}

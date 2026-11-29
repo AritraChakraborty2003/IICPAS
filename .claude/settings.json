@@ -61,7 +61,9 @@
       "Bash(grep -n \"^  [a-z]*: {$\\\\|^  [a-z]*: {\\\\s*$\" blocks.js)",
       "Bash(python3 -I - DesignToolbar.jsx)",
       "Bash(python3 -I - InsertToolbar.jsx)",
-      "Bash(python3 -I - TopicWorkspace.jsx)"
+      "Bash(python3 -I - TopicWorkspace.jsx)",
+      "Bash(awk 'NR>=636 && NR<=720' blocks.js)",
+      "Bash(awk 'NR>=643 && NR<=680' blocks.js)"
     ]
   }
 }

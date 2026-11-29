@@ -356,6 +356,37 @@ ${a.json ? JSON_RULES : HTML_RULES}`;
 };
 
 // ---------------------------------------------------------------------------
+// Edit with AI: targeted changes to an existing document. The editor sends the
+// document as numbered blocks; the AI returns only the blocks that must change,
+// so everything else (and every interactive block) stays exactly as it was.
+// ---------------------------------------------------------------------------
+export const buildEditPrompt = (x) => `You are a careful editor and faculty member at IICPA Institute (Indian accounting, taxation, finance, business and technology education).
+
+An admin wants specific changes made to an existing lesson. Make ONLY the changes needed to carry out the instructions below. Do not reword, shorten, reorder or "improve" anything the instructions do not ask about. If the instructions ask you to check something (facts, figures, rates, dates, spelling), change only the blocks that are actually wrong.
+
+Instructions from the admin:
+"""
+${x.instructions}
+"""
+
+Context:
+${contentContext(x)}
+${x.documentTitle ? `Document title: ${x.documentTitle}` : ""}
+
+The document, split into numbered blocks (each is one paragraph, heading, list item or table). Blocks marked [locked] are interactive elements: never edit, delete or reference their content.
+${x.blocks.map((b) => `[${b.id}] ${b.locked ? "[locked]" : b.html}`).join("\n")}
+
+${JSON_RULES} Use exactly this shape:
+{ "edits": [ { "block": number, "action": "replace" | "insert_after" | "delete", "html": string, "summary": string } ] }
+
+Rules for edits:
+- "replace": "html" is the complete new HTML of that one block. Keep the same tag, attributes and inline formatting (<strong>, <em>, links, inline styles) and keep all wording that does not need to change.
+- "insert_after": "html" is new content to add right after that block (it may be several blocks of HTML). Use "block": 0 to add content at the very start of the document.
+- "delete": removes that block; "html" is "".
+- "summary": one short sentence saying what changed and why.
+- Include only blocks that actually change. Never return an unchanged block. If nothing needs to change, return { "edits": [] }.`;
+
+// ---------------------------------------------------------------------------
 // Review tab: spelling, grammar, punctuation, readability, content suggestions
 // ---------------------------------------------------------------------------
 export const buildReviewPrompt = (x) => `You are a meticulous copy editor and instructional designer at IICPA Institute.

@@ -40,7 +40,7 @@ import {
   SourceDialog,
   PasteAiDialog,
 } from "./dialogs";
-import { AiResultDialog, ReviewDialog, HistoryDialog, NotesDialog, PresentMode } from "./aiDialogs";
+import { AiResultDialog, EditAiDialog, ReviewDialog, HistoryDialog, NotesDialog, PresentMode } from "./aiDialogs";
 import StudentPreviewModal from "./StudentPreviewModal";
 import { IA_BLOCKS, INFOGRAPHICS, TEMPLATES, decodeConfig, renderInfographic, aiItemsToHtml } from "./blocks";
 import { runAi, errorMessage, formatElapsed } from "./aiClient";
@@ -83,6 +83,10 @@ const confirmBox = async (title, text, confirmButtonText = "Yes, continue") =>
 
 const slugId = (s = "") =>
   `sec-${String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || Math.random().toString(36).slice(2, 7)}`;
+
+// "Edit with AI" works on these blocks; interactive blocks are sent as locked
+const EDIT_SEL = "p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,table,figure";
+const LOCKED_SEL = "[data-ce-block],[contenteditable='false']";
 
 const fragmentFrom = (html) => {
   const t = document.createElement("template");
@@ -143,6 +147,8 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
   const [painterActive, setPainterActive] = useState(false);
   const painterRef = useRef(null);
   const [ai, setAi] = useState(null); // AI result dialog state
+  const [edit, setEdit] = useState(null); // "Edit with AI" dialog state
+  const editBlocksRef = useRef([]); // the elements the AI's block numbers refer to
   const aiStopRef = useRef(false);
   const lastAiRef = useRef(null);
   const [review, setReview] = useState(null); // { status, elapsed, error, review }
@@ -853,8 +859,118 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
     } else insertHTML(h);
   };
 
+  // Outermost editable blocks of the document (or of the selection), in order
+  const collectEditBlocks = (range) => {
+    const r = root();
+    if (!r) return [];
+    const all = `${EDIT_SEL},${LOCKED_SEL}`;
+    return [...r.querySelectorAll(all)].filter((el) => {
+      const outer = el.parentElement?.closest(all);
+      if (outer && r.contains(outer)) return false;
+      if (range && !range.intersectsNode(el)) return false;
+      return el.matches(LOCKED_SEL) || el.textContent.trim() || el.querySelector("img,video,iframe,audio");
+    });
+  };
+
+  // Apply the edits the admin kept. Inserts go first so a "replace" on the same
+  // block does not detach the element they are anchored to.
+  const applyEdits = (chosen) => {
+    const r = root();
+    const els = editBlocksRef.current;
+    if (!r) return;
+    if (docKey) setHistory(pushHistory(docKey, html(), "Before AI edit"));
+    const ordered = [...chosen].sort((a, b) => (a.action === "insert_after" ? 0 : 1) - (b.action === "insert_after" ? 0 : 1));
+    let applied = 0;
+    let skipped = 0;
+    for (const e of ordered) {
+      if (e.action === "insert_after" && e.block === 0) {
+        r.prepend(fragmentFrom(e.html));
+        applied += 1;
+        continue;
+      }
+      const el = els[e.block - 1];
+      if (!el || !el.isConnected || el.matches(LOCKED_SEL)) {
+        skipped += 1;
+        continue;
+      }
+      if (e.action === "delete") el.remove();
+      else if (e.action === "insert_after") el.after(fragmentFrom(e.html));
+      else el.replaceWith(fragmentFrom(e.html));
+      applied += 1;
+    }
+    afterChange();
+    setEdit(null);
+    toast(
+      skipped
+        ? `${applied} change${applied === 1 ? "" : "s"} applied; ${skipped} skipped because that text was edited meanwhile.`
+        : `${applied} change${applied === 1 ? "" : "s"} applied. Undo or Review › History restores the previous version.`,
+      skipped ? "warning" : "success"
+    );
+  };
+
   api.ai = {
     last: lastAiRef.current,
+    // Targeted edit: the AI changes only what the instructions ask for, in place
+    edit: async () => {
+      const c = propsRef.current.aiContext || {};
+      const range = rangeRef.current?.cloneRange();
+      const hasSel = !!api.selectionText().trim();
+      const { value, isConfirmed } = await Swal.fire({
+        title: "Edit with AI",
+        html: `<p style="font-size:14px;margin:0 0 10px;text-align:left">Describe exactly what to check or change. Only the parts that need it are edited; everything else stays as it is, and you review every change before it is applied.</p>
+          <textarea id="ce-edit-instr" class="swal2-textarea" style="width:100%;margin:0;min-height:130px;font-size:14px" placeholder="e.g. Update the VAT registration threshold to AED 375,000 wherever it appears, and correct any spelling mistakes."></textarea>
+          ${hasSel ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;text-align:left"><input id="ce-edit-sel" type="checkbox" checked> Only the selected part</label>` : ""}`,
+        width: 640,
+        focusConfirm: false,
+        showCancelButton: true,
+        confirmButtonText: "Find changes",
+        didOpen: () => document.getElementById("ce-edit-instr")?.focus(),
+        preConfirm: () => {
+          const instructions = document.getElementById("ce-edit-instr")?.value.trim();
+          if (!instructions) {
+            Swal.showValidationMessage("Describe what should be changed.");
+            return false;
+          }
+          return { instructions, onlySelection: !!document.getElementById("ce-edit-sel")?.checked };
+        },
+      });
+      if (!isConfirmed || !value) return;
+      const els = collectEditBlocks(value.onlySelection ? range : null);
+      if (!els.some((el) => !el.matches(LOCKED_SEL))) return toast("There is no text to edit yet.", "warning");
+      editBlocksRef.current = els;
+      const blocks = els.map((el) => (el.matches(LOCKED_SEL) ? { locked: true } : { html: el.outerHTML }));
+      const { instructions } = value;
+      const doRun = async () => {
+        aiStopRef.current = false;
+        setEdit({ status: "running", elapsed: "0:00", instructions, regenerate: doRun });
+        try {
+          const { result } = await runAi(
+            "/ai-course/edit",
+            { instructions, blocks, documentTitle: c.title || "", ...ctxBody() },
+            {
+              onTick: (_job, ms) => setEdit((s) => (s ? { ...s, elapsed: formatElapsed(ms) } : s)),
+              shouldStop: () => aiStopRef.current,
+            }
+          );
+          const edits = (result?.edits || [])
+            .map((e) => {
+              const el = e.block > 0 ? els[e.block - 1] : null;
+              return {
+                ...e,
+                html: e.action === "delete" ? "" : sanitizeHtml(e.html || ""),
+                before: e.action === "insert_after" || !el ? "" : el.outerHTML,
+                anchor: el ? htmlToText(el.outerHTML).trim().slice(0, 120) : "the start of the document",
+              };
+            })
+            .filter((e) => !(e.block > 0 && els[e.block - 1]?.matches(LOCKED_SEL)));
+          setEdit({ status: "done", edits, instructions, regenerate: doRun });
+        } catch (err) {
+          if (aiStopRef.current) return setEdit(null);
+          setEdit({ status: "error", error: errorMessage(err), instructions, regenerate: doRun });
+        }
+      };
+      doRun();
+    },
     run: (action, extra = {}) => {
       const selectionHtmlStr = api.selectionHtml();
       const selectionTextStr = api.selectionText().trim();
@@ -1006,6 +1122,7 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
     insertImage: (url) => insertHTML(`<img src="${esc(url)}" alt="" style="max-width:100%;height:auto">`),
     snapshot: (label) => docKey && setHistory(pushHistory(docKey, html(), label)),
     generateWithAi: () => api.ai.full(),
+    editWithAi: () => api.ai.edit(),
     openPreview: () => openStudentPreview(),
   }));
 
@@ -1068,7 +1185,10 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
             </button>
           </div>
         </div>
-        <div className={`flex ${RIBBON_HEIGHT} items-stretch overflow-x-auto overflow-y-hidden px-1 py-1`}>{Toolbar && <Toolbar api={api} />}</div>
+        {/* The scrollbar sits below the fixed-height row instead of squeezing it */}
+        <div className="overflow-x-auto overflow-y-hidden px-1">
+          <div className={`flex ${RIBBON_HEIGHT} w-max min-w-full items-stretch py-1`}>{Toolbar && <Toolbar api={api} />}</div>
+        </div>
       </div>
 
       {/* Canvas */}
@@ -1167,6 +1287,22 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
         }}
       />
       <PresentMode open={d.name === "present"} onClose={close} html={d.name === "present" ? html() : ""} title={previewTitle || aiContext?.title} />
+      {edit && (
+        <EditAiDialog
+          open
+          status={edit.status}
+          elapsed={edit.elapsed}
+          error={edit.error}
+          edits={edit.edits}
+          instructions={edit.instructions}
+          onApply={applyEdits}
+          onRegenerate={edit.regenerate}
+          onStop={() => {
+            aiStopRef.current = true;
+          }}
+          onClose={() => setEdit(null)}
+        />
+      )}
       {ai?.open && (
         <AiResultDialog
           open

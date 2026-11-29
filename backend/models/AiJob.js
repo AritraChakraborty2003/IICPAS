@@ -17,6 +17,7 @@ const AiJobSchema = new Schema(
         "assist", // editor AI tab action returning HTML
         "assist-json", // editor AI tab action returning MCQs / FAQs / flashcards
         "review", // editor Review tab (spelling, grammar, readability)
+        "edit", // editor "Edit with AI": targeted block edits (JSON)
         "topics", // AI Topic Generator (topics for one chapter)
         "lesson", // AI content generator: structured lesson JSON -> HTML
         // legacy values kept so older job records stay valid

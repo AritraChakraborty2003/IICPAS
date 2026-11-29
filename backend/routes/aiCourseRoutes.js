@@ -25,6 +25,7 @@ import {
   buildContentPrompt,
   buildAssistPrompt,
   buildReviewPrompt,
+  buildEditPrompt,
   COURSE_DETAIL_FIELDS,
   CONTENT_KINDS,
   ASSIST_ACTIONS,
@@ -487,6 +488,51 @@ router.post("/assist", async (req, res) => {
   } catch (err) {
     console.error("AI assist error:", err);
     res.status(500).json({ message: "Failed to start the AI action" });
+  }
+});
+
+// Editor "Edit with AI": targeted changes to the existing document. The editor
+// sends numbered blocks; the result lists only the blocks to replace / insert /
+// delete, which the admin reviews before they are applied in place.
+const MAX_EDIT_BLOCKS = 600;
+const MAX_EDIT_BLOCK_CHARS = 8000;
+const MAX_EDIT_TOTAL_CHARS = 120000;
+
+router.post("/edit", async (req, res) => {
+  try {
+    const instructions = text(req.body.instructions, 2000).trim();
+    if (!instructions) return res.status(400).json({ message: "Describe what should be changed." });
+    const raw = Array.isArray(req.body.blocks) ? req.body.blocks : [];
+    if (raw.length > MAX_EDIT_BLOCKS) {
+      return res.status(400).json({ message: "This document is too long to edit in one go. Select the part to change and use \"Only the selected part\"." });
+    }
+    const blocks = raw.map((b, i) => {
+      const html = String(b?.html ?? "");
+      // A block too large to return safely is shown to the AI as locked
+      const locked = !!b?.locked || html.length > MAX_EDIT_BLOCK_CHARS;
+      return { id: i + 1, locked, html: locked ? "" : html };
+    });
+    if (!blocks.some((b) => !b.locked && stripHtml(b.html))) {
+      return res.status(400).json({ message: "There is no text to edit yet." });
+    }
+    const total = blocks.reduce((n, b) => n + b.html.length, 0);
+    if (total > MAX_EDIT_TOTAL_CHARS) {
+      return res.status(400).json({ message: "This document is too long to edit in one go. Select the part to change and use \"Only the selected part\"." });
+    }
+    const docTitle = text(req.body.documentTitle, 300).trim();
+    const ctx = await loadItemContext({ ...req.body, title: docTitle, existingContent: "" });
+    const job = await runAiJob({
+      type: "edit",
+      prompt: buildEditPrompt({ ...ctx, instructions, blocks, documentTitle: docTitle }),
+      content: instructions,
+      input: jobInput(ctx, { action: "edit", blockCount: blocks.length }),
+      userId: req.user?._id,
+      meta: { title: docTitle || "Edit with AI" },
+    });
+    respondWithJob(res, job);
+  } catch (err) {
+    console.error("AI edit error:", err);
+    res.status(500).json({ message: "Failed to start the AI edit" });
   }
 });
 

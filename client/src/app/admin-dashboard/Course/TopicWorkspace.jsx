@@ -93,9 +93,10 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
   };
 
   const newTopic = async (chapter) => {
-    if (!(await confirmLeave())) return;
+    if (!(await confirmLeave())) return false;
     dirtyRef.current = false;
     setCurrent({ chapter, topic: null, key: `new-${Date.now()}` });
+    return true;
   };
 
   const addChapter = async () => {
@@ -320,8 +321,7 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
                 onOpenTopic={openTopic}
                 // A new topic needs its title, which is entered outside the full-screen editor
                 onNewTopic={async (ch) => {
-                  await newTopic(ch);
-                  setEditorFullscreen(false);
+                  if (await newTopic(ch)) setEditorFullscreen(false);
                 }}
                 canAdd={canAdd}
               />
