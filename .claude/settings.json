@@ -60,7 +60,8 @@
       "Bash(scp -q -o BatchMode=yes /Users/aritrachakraborty/Desktop/Projects/IICPAS/client/public/samples/word-import-sample.docx adminuser@31.97.72.228:/tmp/wis.docx)",
       "Bash(grep -n \"^  [a-z]*: {$\\\\|^  [a-z]*: {\\\\s*$\" blocks.js)",
       "Bash(python3 -I - DesignToolbar.jsx)",
-      "Bash(python3 -I - InsertToolbar.jsx)"
+      "Bash(python3 -I - InsertToolbar.jsx)",
+      "Bash(python3 -I - TopicWorkspace.jsx)"
     ]
   }
 }

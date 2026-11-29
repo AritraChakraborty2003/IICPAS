@@ -8,6 +8,7 @@ import Swal from "sweetalert2";
 import { getApiBase } from "@/lib/apiBase";
 import { useAuth } from "@/contexts/AuthContext";
 import AddOrEditTopicForm from "./AddOrEditTopicForm";
+import EditorTopicNavigator from "./EditorTopicNavigator";
 
 const API_BASE = getApiBase();
 
@@ -23,7 +24,9 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
   const [chapters, setChapters] = useState([]);
   const [loadingTree, setLoadingTree] = useState(true);
   const [current, setCurrent] = useState({ chapter: initialChapter, topic: initialTopic || null, key: initialTopic?._id || `new-${Date.now()}` });
-  const [loadingTopic, setLoadingTopic] = useState(false);
+  const [loadingTopic, setLoadingTopic] = useState(null); // id of the topic being opened
+  // Kept here so full screen survives switching topics (the form remounts)
+  const [editorFullscreen, setEditorFullscreen] = useState(false);
   const [collapsed, setCollapsed] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const dirtyRef = useRef(false);
@@ -77,7 +80,7 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
   const openTopic = async (chapter, topicId) => {
     if (current.topic?._id === topicId) return;
     if (!(await confirmLeave())) return;
-    setLoadingTopic(true);
+    setLoadingTopic(topicId);
     try {
       const res = await axios.get(`${API_BASE}/topics/${topicId}`);
       dirtyRef.current = false;
@@ -85,7 +88,7 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
     } catch {
       Swal.fire("Error", "Could not load this topic.", "error");
     } finally {
-      setLoadingTopic(false);
+      setLoadingTopic(null);
     }
   };
 
@@ -305,6 +308,24 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
             onDirtyChange={setDirty}
             onCancel={exit}
             onSaved={handleSaved}
+            editorFullscreen={editorFullscreen}
+            onEditorFullscreenChange={setEditorFullscreen}
+            editorNavigator={
+              <EditorTopicNavigator
+                courseName={courseName}
+                chapters={chapters}
+                currentChapterId={current.chapter?._id}
+                currentTopicId={current.topic?._id}
+                loadingTopicId={loadingTopic}
+                onOpenTopic={openTopic}
+                // A new topic needs its title, which is entered outside the full-screen editor
+                onNewTopic={async (ch) => {
+                  await newTopic(ch);
+                  setEditorFullscreen(false);
+                }}
+                canAdd={canAdd}
+              />
+            }
           />
         )}
       </div>

@@ -19,7 +19,7 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Swal from "sweetalert2";
-import { MdUndo, MdRedo, MdVisibility, MdFullscreen, MdFullscreenExit } from "react-icons/md";
+import { MdUndo, MdRedo, MdVisibility, MdFullscreen, MdFullscreenExit, MdMenu, MdMenuOpen } from "react-icons/md";
 import "./courseContent.css";
 import HomeToolbar from "./toolbars/HomeToolbar";
 import InsertToolbar from "./toolbars/InsertToolbar";
@@ -106,6 +106,13 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
     livePreview,
     onAiResult,
     sidebar,
+    // Left panel shown only in full screen (e.g. a chapter / topic switcher)
+    navigator,
+    // Extra header buttons shown only in full screen (e.g. Save draft)
+    fullscreenActions,
+    // Optional controlled full screen, so it survives the editor remounting
+    fullscreen: fullscreenProp,
+    onFullscreenChange,
     className = "",
   },
   ref
@@ -124,7 +131,14 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
   const [formatState, setFormatState] = useState({});
   const [stats, setStats] = useState(() => countStats(value));
   const [docSettings, setDocSettings] = useState({});
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenLocal, setFullscreenLocal] = useState(false);
+  const fullscreen = fullscreenProp ?? fullscreenLocal;
+  const setFullscreen = (next) => {
+    const value = typeof next === "function" ? next(fullscreen) : next;
+    if (fullscreenProp === undefined) setFullscreenLocal(value);
+    onFullscreenChange?.(value);
+  };
+  const [navOpen, setNavOpen] = useState(true);
   const [spellcheck, setSpellcheck] = useState(true);
   const [painterActive, setPainterActive] = useState(false);
   const painterRef = useRef(null);
@@ -1012,7 +1026,18 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
       {/* Ribbon */}
       <div className="sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-2">
-          <div className="flex overflow-x-auto" role="tablist">
+          {fullscreen && navigator && (
+            <button
+              type="button"
+              title={navOpen ? "Hide topics panel" : "Show topics panel"}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setNavOpen((o) => !o)}
+              className={`shrink-0 rounded p-1.5 text-xl hover:bg-slate-200 ${navOpen ? "text-blue-600" : "text-slate-600"}`}
+            >
+              {navOpen ? <MdMenuOpen /> : <MdMenu />}
+            </button>
+          )}
+          <div className="flex flex-1 overflow-x-auto" role="tablist">
             {visibleTabs.map(([id, label]) => (
               <button
                 key={id}
@@ -1031,6 +1056,7 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
             ))}
           </div>
           <div className="flex shrink-0 items-center gap-1 text-[12.5px] text-slate-500">
+            {fullscreen && fullscreenActions}
             <span className="hidden whitespace-nowrap sm:inline">
               {stats.words} words · ~{stats.readingMinutes} min to complete
             </span>
@@ -1048,6 +1074,9 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
       {/* Canvas */}
       <div className={`flex min-h-0 flex-1 ${fullscreen ? "overflow-hidden" : ""}`}>
         {sidebar}
+        {fullscreen && navigator && navOpen && (
+          <aside className="flex w-[280px] shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white">{navigator}</aside>
+        )}
         <div className={`min-w-0 flex-1 bg-slate-50 p-2 sm:p-5 ${fullscreen ? "overflow-y-auto" : ""}`}>
           <div className="ce-canvas-host mx-auto max-w-[1100px] rounded-lg border border-slate-200 bg-white shadow-sm">
             <JoditEditor value={initialValue.current} config={config} editorRef={handleEditorRef} onChange={handleChange} onBlur={handleBlur} />

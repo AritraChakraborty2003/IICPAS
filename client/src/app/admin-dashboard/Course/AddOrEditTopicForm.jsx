@@ -207,6 +207,10 @@ export default function AddOrEditTopicForm({
   courseId,
   courseName,
   onDirtyChange,
+  // From TopicWorkspace: topic switcher + full screen that persists across topics
+  editorNavigator,
+  editorFullscreen,
+  onEditorFullscreenChange,
 }) {
   const editor = useRef(null);
   const advEditorRef = useRef(null);
@@ -3764,6 +3768,21 @@ export default function AddOrEditTopicForm({
               previewTitle={title}
               previewMeta={{ breadcrumb: [courseName, chapterName].filter(Boolean).join(" › ") }}
               livePreview={{ courseId, chapterId, topicId: topic?._id }}
+              navigator={editorNavigator}
+              fullscreen={editorFullscreen}
+              onFullscreenChange={onEditorFullscreenChange}
+              fullscreenActions={
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={handleSaveDraft}
+                  disabled={saving}
+                  title="Save a draft - students keep seeing the published version"
+                  className="mr-1 whitespace-nowrap rounded-md bg-blue-600 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {saving ? "Saving…" : "Save Draft"}
+                </button>
+              }
             />
           </Box>
 
