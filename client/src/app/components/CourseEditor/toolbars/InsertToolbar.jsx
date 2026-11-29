@@ -24,6 +24,8 @@ import {
   MdHorizontalRule,
   MdHeight,
   MdInsertPageBreak,
+  MdGridOn,
+  MdNumbers,
 } from "react-icons/md";
 import { FaCode } from "react-icons/fa";
 import { RibbonGroup, BigBtn, MenuBtn, RSelect } from "../RibbonUI";
@@ -89,7 +91,7 @@ export default function InsertToolbar({ api }) {
           icon={<MdTableChart />}
           label="Table"
           items={[
-            { label: "Insert table…", icon: "▦", onClick: () => api.open("table") },
+            { label: "Insert table…", icon: <MdGridOn />, onClick: () => api.open("table") },
             "-",
             { label: "Insert row above", disabled: !inTable, onClick: () => api.tableOp("rowAbove") },
             { label: "Insert row below", disabled: !inTable, onClick: () => api.tableOp("rowBelow") },
@@ -105,7 +107,7 @@ export default function InsertToolbar({ api }) {
       </RibbonGroup>
 
       <RibbonGroup label="Media">
-        <div className="grid grid-cols-4 gap-x-0.5">
+        <div className="flex items-center gap-0.5">
           <BigBtn icon={<MdImage />} label="Image" title="Upload an image" onClick={() => api.open("media", { kind: "image" })} />
           <BigBtn icon={<MdAddPhotoAlternate />} label="Image URL" onClick={() => api.open("media", { kind: "image", source: "url" })} />
           <BigBtn icon={<MdOndemandVideo />} label="Video" onClick={() => api.open("media", { kind: "video" })} />
@@ -133,17 +135,17 @@ export default function InsertToolbar({ api }) {
           icon={<MdBarChart />}
           label="Data Blocks"
           items={[
-            { label: "Bar chart", icon: "📊", onClick: () => api.openBlock("chart") },
-            { label: "Key figures", icon: "🔢", onClick: insertStats },
+            { label: "Bar chart", icon: <MdBarChart />, onClick: () => api.openBlock("chart") },
+            { label: "Key figures", icon: <MdNumbers />, onClick: insertStats },
           ]}
         />
       </RibbonGroup>
 
       <RibbonGroup label="Breaks">
-        <div className="flex flex-col items-start gap-0.5 py-0.5">
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => api.exec("insertHorizontalRule")} className="flex items-center gap-2 rounded px-2 py-1 text-[12.5px] text-slate-700 hover:bg-blue-50"><MdHorizontalRule className="text-blue-600" /> Divider</button>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => api.insertHTML('<div class="ce-spacer"><br></div>')} className="flex items-center gap-2 rounded px-2 py-1 text-[12.5px] text-slate-700 hover:bg-blue-50"><MdHeight className="text-blue-600" /> Spacer</button>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => api.insertHTML('<div class="ce-page-break" contenteditable="false"></div><p><br></p>')} className="flex items-center gap-2 rounded px-2 py-1 text-[12.5px] text-slate-700 hover:bg-blue-50"><MdInsertPageBreak className="text-blue-600" /> Page break</button>
+        <div className="flex flex-col items-start gap-0.5">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => api.exec("insertHorizontalRule")} className="flex h-[25px] items-center gap-2 rounded px-2 text-[12.5px] text-slate-700 hover:bg-blue-50"><MdHorizontalRule className="text-blue-600" /> Divider</button>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => api.insertHTML('<div class="ce-spacer"><br></div>')} className="flex h-[25px] items-center gap-2 rounded px-2 text-[12.5px] text-slate-700 hover:bg-blue-50"><MdHeight className="text-blue-600" /> Spacer</button>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => api.insertHTML('<div class="ce-page-break" contenteditable="false"></div><p><br></p>')} className="flex h-[25px] items-center gap-2 rounded px-2 text-[12.5px] text-slate-700 hover:bg-blue-50"><MdInsertPageBreak className="text-blue-600" /> Page break</button>
         </div>
       </RibbonGroup>
     </>

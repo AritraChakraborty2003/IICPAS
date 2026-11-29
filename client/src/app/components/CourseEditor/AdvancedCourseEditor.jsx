@@ -27,6 +27,7 @@ import DesignToolbar from "./toolbars/DesignToolbar";
 import InteractiveToolbar from "./toolbars/InteractiveToolbar";
 import AiToolbar from "./toolbars/AiToolbar";
 import ReviewToolbar from "./toolbars/ReviewToolbar";
+import { RIBBON_HEIGHT } from "./RibbonUI";
 import {
   BlockFormDialog,
   TableDialog,
@@ -1041,7 +1042,7 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
             </button>
           </div>
         </div>
-        <div className="flex min-h-[92px] items-stretch overflow-x-auto px-1 py-1.5">{Toolbar && <Toolbar api={api} />}</div>
+        <div className={`flex ${RIBBON_HEIGHT} items-stretch overflow-x-auto overflow-y-hidden px-1 py-1`}>{Toolbar && <Toolbar api={api} />}</div>
       </div>
 
       {/* Canvas */}

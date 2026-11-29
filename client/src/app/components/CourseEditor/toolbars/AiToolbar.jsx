@@ -1,13 +1,14 @@
 "use client";
 import React from "react";
 import {
-  MdAutoAwesome,
+  MdDescription,
+  MdPostAdd,
   MdEditNote,
   MdPlaylistAdd,
   MdAutorenew,
   MdSpellcheck,
   MdWorkOutline,
-  MdChildCare,
+  MdSubject,
   MdUnfoldMore,
   MdShortText,
   MdTitle,
@@ -22,7 +23,7 @@ import {
   MdContentPaste,
   MdStyle,
 } from "react-icons/md";
-import { RibbonGroup, BigBtn, RSelect } from "../RibbonUI";
+import { RibbonGroup, BigBtn, RSelect, RibbonHint } from "../RibbonUI";
 
 const KIND_LABEL = {
   topic: "Lesson",
@@ -43,9 +44,9 @@ export default function AiToolbar({ api }) {
     <>
       <RibbonGroup label="Generate">
         {ctx.kind && (
-          <BigBtn icon={<MdAutoAwesome />} badge="AI" label={`Generate ${KIND_LABEL[ctx.kind] || "Content"}`} title="Write the complete content from the title and course context" onClick={api.ai.full} />
+          <BigBtn icon={<MdDescription />} label={`Generate ${KIND_LABEL[ctx.kind] || "Content"}`} title="Write the complete content from the title and course context" onClick={api.ai.full} />
         )}
-        <BigBtn icon={<MdAutoAwesome />} label="Write Section" title="Write a section for the selected heading / text, or the document title" onClick={run("generate")} />
+        <BigBtn icon={<MdPostAdd />} label="Write Section" title="Write a section for the selected heading / text, or the document title" onClick={run("generate")} />
         <BigBtn icon={<MdPlaylistAdd />} label="Continue Writing" onClick={run("continue")} />
       </RibbonGroup>
 
@@ -53,12 +54,12 @@ export default function AiToolbar({ api }) {
         <BigBtn icon={<MdEditNote />} label="Rewrite" onClick={run("rewrite")} />
         <BigBtn icon={<MdSpellcheck />} label="Fix Grammar" onClick={run("grammar")} />
         <BigBtn icon={<MdWorkOutline />} label="Professional" onClick={run("professional")} />
-        <BigBtn icon={<MdChildCare />} label="Simplify" onClick={run("simplify")} />
+        <BigBtn icon={<MdSubject />} label="Simplify" onClick={run("simplify")} />
         <BigBtn icon={<MdUnfoldMore />} label="Expand" onClick={run("expand")} />
         <BigBtn icon={<MdShortText />} label="Summarize" onClick={run("summarize")} />
-        <div className="flex flex-col justify-center gap-1">
-          <RSelect title="Change tone" placeholder="Change tone…" value="" options={TONES} onChange={(v) => v && api.ai.run("tone", { tone: v })} className="w-[118px]" />
-          <RSelect title="Translate" placeholder="Translate to…" value="" options={LANGS} onChange={(v) => v && api.ai.run("translate", { language: v })} className="w-[118px]" />
+        <div className="ml-1 flex flex-col justify-center gap-2">
+          <RSelect title="Change tone" placeholder="Change tone…" value="" options={TONES} onChange={(v) => v && api.ai.run("tone", { tone: v })} className="w-[124px]" />
+          <RSelect title="Translate" placeholder="Translate to…" value="" options={LANGS} onChange={(v) => v && api.ai.run("translate", { language: v })} className="w-[124px]" />
         </div>
       </RibbonGroup>
 
@@ -84,9 +85,7 @@ export default function AiToolbar({ api }) {
         <BigBtn icon={<MdAutorenew />} label="Repeat Last" disabled={!api.ai.last} onClick={api.ai.repeat} />
       </RibbonGroup>
 
-      <div className="flex max-w-[210px] items-center px-3 text-[11.5px] leading-snug text-slate-500">
-        Select text to rewrite or improve just that part. With nothing selected, AI uses the document title and course context. You review every result before it is added.
-      </div>
+      <RibbonHint text="Select text to rewrite or improve just that part. With nothing selected, the document title and course context are used. You review every result before it is added." />
     </>
   );
 }

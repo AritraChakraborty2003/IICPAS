@@ -1,13 +1,15 @@
 "use client";
 import React from "react";
-import { RibbonGroup, BigBtn } from "../RibbonUI";
+import { MdPlaylistAddCheck, MdAutoStories } from "react-icons/md";
+import { RibbonGroup, BigBtn, RibbonHint } from "../RibbonUI";
 import { IA_BLOCKS } from "../blocks";
+import { blockIcon } from "./ribbonIcons";
 
 const GROUPS = [
-  ["Questions", ["mcq", "@ai-mcqs", "quiz", "truefalse", "multiselect"]],
+  ["Questions", ["mcq", "@gen-mcqs", "quiz", "truefalse", "multiselect"]],
   ["Practice", ["fill", "match", "order", "exercise", "activity"]],
   ["Explore", ["flip", "flashcards", "accordion", "tabs", "reveal", "steps", "worked", "mistakes"]],
-  ["Tools", ["calculator", "chart", "resources", "@ai-flashcards"]],
+  ["Tools", ["calculator", "chart", "resources", "@gen-flashcards"]],
 ];
 
 export default function InteractiveToolbar({ api }) {
@@ -16,20 +18,18 @@ export default function InteractiveToolbar({ api }) {
       {GROUPS.map(([label, keys]) => (
         <RibbonGroup key={label} label={label}>
           {keys.map((k) => {
-            if (k === "@ai-mcqs") {
-              return <BigBtn key={k} icon="🤖" label="AI MCQs" badge="AI" title="Generate MCQs from the selected text or this document with AI" onClick={() => api.ai.run("mcqs")} />;
+            if (k === "@gen-mcqs") {
+              return <BigBtn key={k} icon={<MdPlaylistAddCheck />} label="Generate MCQs" title="Write MCQs from the selected text or this document" onClick={() => api.ai.run("mcqs")} />;
             }
-            if (k === "@ai-flashcards") {
-              return <BigBtn key={k} icon="🤖" label="AI Flashcards" badge="AI" title="Generate flashcards with AI" onClick={() => api.ai.run("flashcards")} />;
+            if (k === "@gen-flashcards") {
+              return <BigBtn key={k} icon={<MdAutoStories />} label="Generate Flashcards" title="Write flashcards from the selected text or this document" onClick={() => api.ai.run("flashcards")} />;
             }
             const b = IA_BLOCKS[k];
-            return <BigBtn key={k} icon={b.icon} label={b.label} onClick={() => api.openBlock(k)} />;
+            return <BigBtn key={k} icon={blockIcon(k)} label={b.label} onClick={() => api.openBlock(k)} />;
           })}
         </RibbonGroup>
       ))}
-      <div className="flex max-w-[180px] items-center px-3 text-[11.5px] leading-snug text-slate-500">
-        Tip: double-click any interactive block in the document to edit it. Students can answer them in the Student Portal.
-      </div>
+      <RibbonHint text="Double-click any interactive block in the document to edit it. Students answer them in the Student Portal." />
     </>
   );
 }

@@ -5,29 +5,45 @@ import React from "react";
 
 const keep = (e) => e.preventDefault();
 
+// Fixed ribbon geometry: every tab is the same height, so switching tabs never
+// makes the editor jump. Group content row is 80px, its caption 16px.
+export const RIBBON_HEIGHT = "h-[104px]";
+
 export const RibbonGroup = ({ label, children, className = "" }) => (
-  <div className={`flex shrink-0 flex-col items-stretch border-r border-slate-200 px-2 last:border-r-0 ${className}`}>
-    <div className="flex flex-1 items-center gap-0.5">{children}</div>
-    <div className="mt-1 text-center text-[11px] font-medium text-slate-500">{label}</div>
+  <div className={`flex h-full shrink-0 flex-col border-r border-slate-200 px-2 last:border-r-0 ${className}`}>
+    <div className="flex h-[80px] items-center gap-0.5">{children}</div>
+    <div className="h-4 truncate text-center text-[11px] leading-4 text-slate-500">{label}</div>
   </div>
 );
 
 /** Large button: icon above label (Insert / Design / Interactive / AI / Review) */
-export const BigBtn = ({ icon, label, onClick, title, active, disabled, badge }) => (
+export const BigBtn = ({ icon, label, onClick, title, active, disabled }) => (
   <button
     type="button"
     onMouseDown={keep}
     onClick={onClick}
     disabled={disabled}
     title={title || label}
-    className={`relative flex min-w-[54px] flex-col items-center justify-start gap-1 rounded-md px-1.5 py-1 text-[11.5px] leading-tight text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40 ${
+    className={`flex h-[64px] w-[70px] shrink-0 flex-col items-center justify-center gap-1 rounded-md px-1 text-[11.5px] leading-[14px] text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40 ${
       active ? "bg-blue-100 text-blue-700" : ""
     }`}
   >
-    <span className="text-[19px] leading-none text-blue-600">{icon}</span>
-    <span className="max-w-[72px] whitespace-normal text-center">{label}</span>
-    {badge && <span className="absolute -right-0.5 -top-0.5 rounded bg-violet-600 px-1 text-[9px] font-bold text-white">{badge}</span>}
+    <span className="flex h-[22px] items-center text-[21px] leading-none text-blue-600">{icon}</span>
+    <span className="line-clamp-2 h-[28px] w-full text-center">{label}</span>
   </button>
+);
+
+/** Small "i" with the tab's tip as a tooltip, instead of a paragraph in the ribbon */
+export const RibbonHint = ({ text }) => (
+  <div className="flex h-full shrink-0 items-center px-2">
+    <span
+      title={text}
+      aria-label={text}
+      className="inline-flex h-6 w-6 cursor-help items-center justify-center rounded-full border border-slate-300 text-[12px] font-semibold text-slate-500"
+    >
+      i
+    </span>
+  </div>
 );
 
 /** Small icon button (Home tab formatting) */
@@ -61,13 +77,14 @@ export const StyleTile = ({ label, onClick, className = "", title }) => (
   </button>
 );
 
-export const RSelect = ({ value, onChange, options, title, className = "", placeholder }) => (
+/** `compact` (24px) is for three stacked rows inside one ribbon group */
+export const RSelect = ({ value, onChange, options, title, className = "", placeholder, compact = false }) => (
   <select
     value={value ?? ""}
     title={title}
     aria-label={title}
     onChange={(e) => onChange(e.target.value)}
-    className={`h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] text-slate-700 outline-none hover:border-blue-400 focus:border-blue-500 ${className}`}
+    className={`${compact ? "h-6 text-[12px]" : "h-8 text-[13px]"} rounded-md border border-slate-300 bg-white px-2 text-slate-700 outline-none hover:border-blue-400 focus:border-blue-500 ${className}`}
   >
     {placeholder !== undefined && <option value="">{placeholder}</option>}
     {options.map((o) => {
@@ -82,11 +99,11 @@ export const RSelect = ({ value, onChange, options, title, className = "", place
 );
 
 /** Colour button: icon with a colour bar; clicking opens the native colour picker */
-export const ColorBtn = ({ icon, value, onChange, title }) => (
+export const ColorBtn = ({ icon, value, onChange, title, compact = false }) => (
   <label
     title={title}
     onMouseDown={(e) => e.stopPropagation()}
-    className="relative inline-flex h-8 w-8 cursor-pointer flex-col items-center justify-center rounded-md text-slate-700 hover:bg-blue-50"
+    className={`relative inline-flex ${compact ? "h-6 w-7" : "h-8 w-8"} cursor-pointer flex-col items-center justify-center rounded-md text-blue-600 hover:bg-blue-50`}
   >
     <span className="text-[14px] leading-none">{icon}</span>
     <span className="mt-0.5 h-[3px] w-5 rounded" style={{ background: value }} />
@@ -130,7 +147,7 @@ export function MenuBtn({ icon, label, items, title }) {
                 }}
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-slate-700 hover:bg-blue-50 disabled:opacity-40"
               >
-                {it.icon && <span className="w-5 text-center">{it.icon}</span>}
+                {it.icon && <span className="flex w-5 justify-center text-[16px] text-blue-600">{it.icon}</span>}
                 {it.label}
               </button>
             )

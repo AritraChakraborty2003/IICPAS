@@ -29,7 +29,7 @@ export default function ReviewToolbar({ api }) {
       </RibbonGroup>
       <RibbonGroup label="Proofing">
         <BigBtn icon={<MdSpellcheck />} label={api.spellcheck ? "Spelling: On" : "Spelling: Off"} active={api.spellcheck} title="Underline misspelt words (browser spell check)" onClick={api.toggleSpellcheck} />
-        <BigBtn icon={<MdGrading />} label="Grammar & Spelling" badge="AI" title="Spelling, grammar and punctuation check with AI" onClick={() => api.open("review", { focus: "all", autoRun: true })} />
+        <BigBtn icon={<MdGrading />} label="Grammar & Spelling" title="Full spelling, grammar and punctuation check" onClick={() => api.open("review", { focus: "all", autoRun: true })} />
         <BigBtn icon={<MdMenuBook />} label="Readability" onClick={() => api.open("review", { focus: "readability" })} />
         <BigBtn icon={<MdQueryStats />} label="Word Count" onClick={() => api.open("review", { focus: "readability" })} />
       </RibbonGroup>
