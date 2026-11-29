@@ -2,8 +2,8 @@
 // Used instead of the n8n workflow when ANTHROPIC_API_KEY is set in backend/.env.
 //
 //   ANTHROPIC_API_KEY=sk-ant-...        (required to enable Claude)
-//   CLAUDE_MODEL=claude-opus-5-5        (optional, default shown)
-//   CLAUDE_EFFORT=medium                (optional: low | medium | high)
+//   CLAUDE_MODEL=claude-opus-5-5        (optional, default shown; claude-haiku-5-5 is the cheapest)
+//   CLAUDE_EFFORT=medium                (optional: low | medium | high | xhigh | max)
 import Anthropic from "@anthropic-ai/sdk";
 import { buildIicpaSystemPrompt } from "./iicpaSystemPrompt.js";
 
