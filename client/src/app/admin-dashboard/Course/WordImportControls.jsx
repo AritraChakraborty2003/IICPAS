@@ -54,6 +54,15 @@ export default function WordImportControls({
             {importing ? "Importing..." : "Upload Word"}
           </label>
 
+          <a
+            href="/samples/word-import-sample.docx"
+            download="IICPA-Word-Import-Sample.docx"
+            title="A ready-made .docx showing the headings, lists, tables and page breaks that import cleanly"
+            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+          >
+            Download Sample
+          </a>
+
           <button
             type="button"
             onClick={onPreview}

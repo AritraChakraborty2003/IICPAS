@@ -52,7 +52,11 @@
       "Bash(dig +short n8n.iicpa.in api.iicpa.in)",
       "Skill(claude-api)",
       "Skill(claude-api:*)",
-      "Bash(grep -n -i \"fallback\\\\|effort\\\\|refusal\\\\|price\\\\|\\\\$0\")"
+      "Bash(grep -n -i \"fallback\\\\|effort\\\\|refusal\\\\|price\\\\|\\\\$0\")",
+      "Bash(python3 -m venv venv)",
+      "Bash(./venv/bin/pip install *)",
+      "Bash(./venv/bin/python -c \"import docx; print\\('ok'\\)\")",
+      "Bash(/private/tmp/claude-501/-Users-aritrachakraborty-Desktop-Projects-IICPAS/ffd8776c-c430-4c6e-9f00-3c070bb36c88/scratchpad/venv/bin/python -I /private/tmp/claude-501/-Users-aritrachakraborty-Desktop-Projects-IICPAS/ffd8776c-c430-4c6e-9f00-3c070bb36c88/scratchpad/make_sample.py /Users/aritrachakraborty/Desktop/Projects/IICPAS/client/public/samples/word-import-sample.docx)"
     ]
   }
 }
