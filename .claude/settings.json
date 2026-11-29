@@ -49,7 +49,10 @@
       "Bash(curl -s --max-time 4 http://localhost:8080/api/simulation-configs/public/epf-reg-7)",
       "Bash(lsof -iTCP:8080 -sTCP:LISTEN)",
       "Bash(curl -s -o /dev/null -w \"epf7: %{http_code}\\\\n\" http://localhost:3000/simulations/epf-reg-7 --max-time 60)",
-      "Bash(dig +short n8n.iicpa.in api.iicpa.in)"
+      "Bash(dig +short n8n.iicpa.in api.iicpa.in)",
+      "Skill(claude-api)",
+      "Skill(claude-api:*)",
+      "Bash(grep -n -i \"fallback\\\\|effort\\\\|refusal\\\\|price\\\\|\\\\$0\")"
     ]
   }
 }

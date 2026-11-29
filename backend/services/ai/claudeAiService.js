@@ -21,6 +21,16 @@ const getClient = () => {
 
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
+// Models that accept the server-side refusal fallback. Haiku has none, so
+// sending it there would fail every request.
+const FALLBACK_MODELS = new Set([
+  "claude-fable-5-2",
+  "claude-fable-5-1",
+  "claude-opus-5-5",
+  "claude-opus-5",
+  "claude-sonnet-5-5",
+]);
+
 /**
  * Sends one prompt to Claude and returns the text of the answer.
  * Streaming is used because long lessons can take a few minutes to write.
@@ -39,8 +49,9 @@ export async function generateWithClaude({ prompt, json = false, effort: effortO
     system: buildIicpaSystemPrompt({ json }),
     output_config: { effort },
     // If a safety classifier declines, the API retries on a suitable fallback model
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    ...(FALLBACK_MODELS.has(model)
+      ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }
+      : {}),
     messages: [
       {
         role: "user",
