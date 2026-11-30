@@ -36,6 +36,10 @@ import {
   startMcqBankJob,
   getBankSummary,
   saveShuffleCount,
+  getBankQuestions,
+  normalizeEditedQuestion,
+  updateBankQuestion,
+  deleteBankQuestions,
   lessonText,
   MAX_BANK_TOTAL,
   MAX_SHUFFLE_COUNT,
@@ -562,7 +566,9 @@ router.get("/mcq-bank/:topicId", async (req, res) => {
   try {
     const topic = await loadTopic(req.params.topicId, res);
     if (!topic) return;
-    res.json({ success: true, bank: await getBankSummary(topic._id) });
+    const bank = await getBankSummary(topic._id);
+    if (req.query.questions) bank.questions = await getBankQuestions(topic._id);
+    res.json({ success: true, bank });
   } catch (err) {
     console.error("MCQ bank summary error:", err);
     res.status(500).json({ message: "Failed to load the question bank" });
@@ -580,6 +586,40 @@ router.put("/mcq-bank/:topicId/settings", async (req, res) => {
   } catch (err) {
     console.error("MCQ bank settings error:", err);
     res.status(500).json({ message: "Failed to save the setting" });
+  }
+});
+
+// Edit one question of the bank
+router.put("/mcq-bank/:topicId/questions/:questionId", async (req, res) => {
+  try {
+    const topic = await loadTopic(req.params.topicId, res);
+    if (!topic) return;
+    if (!isId(req.params.questionId)) return res.status(400).json({ message: "Invalid question id" });
+    const { question, error } = normalizeEditedQuestion(req.body);
+    if (error) return res.status(400).json({ message: error });
+    const quiz = await updateBankQuestion(topic._id, req.params.questionId, question);
+    if (!quiz) return res.status(404).json({ message: "Question not found - it may have been deleted." });
+    const saved = quiz.questions.id(req.params.questionId);
+    res.json({ success: true, question: { _id: String(saved._id), question: saved.question, options: saved.options, answer: saved.answer, explanation: saved.explanation || "" } });
+  } catch (err) {
+    console.error("MCQ bank edit error:", err);
+    res.status(500).json({ message: "Failed to save the question" });
+  }
+});
+
+// Delete one or more questions: body { ids: [...] }
+router.post("/mcq-bank/:topicId/questions/delete", async (req, res) => {
+  try {
+    const topic = await loadTopic(req.params.topicId, res);
+    if (!topic) return;
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(String).filter(isId).slice(0, 1000);
+    if (!ids.length) return res.status(400).json({ message: "No questions selected." });
+    const quiz = await deleteBankQuestions(topic._id, ids);
+    if (!quiz) return res.status(404).json({ message: "This topic has no question bank." });
+    res.json({ success: true, bank: await getBankSummary(topic._id) });
+  } catch (err) {
+    console.error("MCQ bank delete error:", err);
+    res.status(500).json({ message: "Failed to delete the questions" });
   }
 });
 

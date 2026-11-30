@@ -90,6 +90,54 @@ export const getBankSummary = async (topicId) => {
   };
 };
 
+/** Every question of the bank, for the editor's question list */
+export const getBankQuestions = async (topicId) => {
+  const quiz = await Quiz.findOne({ topic: topicId }).select("questions").lean();
+  return (quiz?.questions || []).map((q) => ({
+    _id: String(q._id),
+    question: q.question,
+    options: q.options || [],
+    answer: q.answer,
+    explanation: q.explanation || "",
+  }));
+};
+
+const clean = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** Validates an edited question; returns { question } or { error } */
+export const normalizeEditedQuestion = (body = {}) => {
+  const question = clean(body.question, 600);
+  const options = (Array.isArray(body.options) ? body.options : []).map((o) => clean(o, 300)).filter(Boolean).slice(0, 6);
+  const answer = clean(body.answer, 300);
+  if (!question) return { error: "The question text is empty." };
+  if (options.length < 2) return { error: "A question needs at least two options." };
+  if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) return { error: "Two options are the same." };
+  if (!options.includes(answer)) return { error: "Choose which option is correct." };
+  return { question: { question, options, answer, explanation: clean(body.explanation, 600) } };
+};
+
+export const updateBankQuestion = async (topicId, questionId, q) =>
+  Quiz.findOneAndUpdate(
+    { topic: topicId, "questions._id": questionId },
+    {
+      $set: {
+        "questions.$.question": q.question,
+        "questions.$.options": q.options,
+        "questions.$.answer": q.answer,
+        "questions.$.explanation": q.explanation,
+        updatedAt: new Date(),
+      },
+    },
+    { new: true }
+  );
+
+export const deleteBankQuestions = async (topicId, questionIds) =>
+  Quiz.findOneAndUpdate(
+    { topic: topicId },
+    { $pull: { questions: { _id: { $in: questionIds } } }, $set: { updatedAt: new Date() } },
+    { new: true }
+  );
+
 /** Change only how many questions each student attempt shows */
 export const saveShuffleCount = async (topicId, shuffleCount) => {
   const quiz = await Quiz.findOneAndUpdate(
