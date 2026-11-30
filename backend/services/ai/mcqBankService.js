@@ -11,7 +11,9 @@ import { parseJsonLoose, normalizeAssistJson } from "../../utils/aiText.js";
 export const MAX_BANK_TOTAL = 500;
 export const MAX_SHUFFLE_COUNT = 100;
 const BATCH_SIZE = 25;
-const CONCURRENCY = 4;
+const CONCURRENCY = 6; // a 25-question batch takes ~35s on Haiku
+// Jobs expire after 5 minutes (JOB_TIMEOUT_MS); no top-up rounds after this
+const TOP_UP_DEADLINE_MS = 3 * 60 * 1000;
 const MAX_LESSON_CHARS = 16000;
 const MAX_TOP_UP_ROUNDS = 2;
 
@@ -141,6 +143,7 @@ export const startMcqBankJob = async ({ topicId, total, shuffleCount, mode, ctx,
 
 async function runBank(jobId, { topicId, total, shuffleCount, mode, ctx, lessonText }) {
   // In "add" mode the existing questions must not be repeated
+  const startedAt = Date.now();
   const existing = mode === "replace" ? [] : ((await Quiz.findOne({ topic: topicId }).select("questions.question").lean())?.questions || []);
   const seen = new Set(existing.map((q) => questionKey(q.question)));
   const collected = [];
@@ -186,7 +189,11 @@ async function runBank(jobId, { topicId, total, shuffleCount, mode, ctx, lessonT
   );
 
   // Top-up rounds for questions lost to duplicates or invalid answers
-  for (let round = 0; round < MAX_TOP_UP_ROUNDS && collected.length < total && failures < batches + 2; round += 1) {
+  for (
+    let round = 0;
+    round < MAX_TOP_UP_ROUNDS && collected.length < total && failures < batches + 2 && Date.now() - startedAt < TOP_UP_DEADLINE_MS;
+    round += 1
+  ) {
     const missing = total - collected.length;
     const avoid = [...existing.map((q) => q.question), ...collected.map((q) => q.question)].slice(-120).map((q) => String(q).slice(0, 120));
     const extra = Math.ceil(missing / BATCH_SIZE);
