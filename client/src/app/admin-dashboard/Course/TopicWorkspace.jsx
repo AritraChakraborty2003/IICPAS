@@ -102,7 +102,7 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
     return true;
   };
 
-  // Assignments / case studies open in the same editor (current.item = { kind, data, title, autoGenerate })
+  // Assignments / case studies open in the same workspace (current.item = { kind, data })
   const openItem = async (kind, chapter, id) => {
     if (current.item?.kind === kind && current.item?.data?._id === id) return;
     if (!(await confirmLeave())) return;
@@ -118,30 +118,11 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
     }
   };
 
+  // Opens the empty builder (title, Generate with AI, tasks, content …); it is created on save
   const newItem = async (kind, chapter) => {
-    const label = ITEM_KINDS[kind].label.toLowerCase();
     if (!(await confirmLeave())) return;
-    const { value, isConfirmed } = await Swal.fire({
-      title: `New ${label}`,
-      html: `<p style="font-size:14px;margin:0 0 8px">For chapter <b>${String(chapter.title || "").replace(/[<>&"]/g, "")}</b>. It is created when you save it.</p>
-        <input id="ce-new-item-title" class="swal2-input" style="width:100%;margin:0" placeholder="${ITEM_KINDS[kind].label} title">
-        <label style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:14px"><input id="ce-new-item-ai" type="checkbox" checked> Write it with AI now</label>`,
-      focusConfirm: false,
-      showCancelButton: true,
-      confirmButtonText: `Create ${label}`,
-      didOpen: () => document.getElementById("ce-new-item-title")?.focus(),
-      preConfirm: () => {
-        const title = document.getElementById("ce-new-item-title")?.value.trim();
-        if (!title) {
-          Swal.showValidationMessage(`Enter the ${label} title`);
-          return false;
-        }
-        return { title, ai: !!document.getElementById("ce-new-item-ai")?.checked };
-      },
-    });
-    if (!isConfirmed || !value) return;
     dirtyRef.current = false;
-    setCurrent({ chapter, topic: null, item: { kind, data: null, title: value.title, autoGenerate: value.ai }, key: `${kind}-new-${Date.now()}` });
+    setCurrent({ chapter, topic: null, item: { kind, data: null }, key: `${kind}-new-${Date.now()}` });
   };
 
   const handleItemSaved = async ({ kind, id } = {}) => {
@@ -380,14 +361,11 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
             key={current.key}
             kind={current.item.kind}
             item={current.item.data}
-            initialTitle={current.item.title}
-            autoGenerate={current.item.autoGenerate}
             chapterId={current.chapter._id}
             chapterName={current.chapter.title}
-            courseId={courseId}
             courseName={courseName}
             onDirtyChange={setDirty}
-            onCancel={exit}
+            onBack={exit}
             onSaved={handleItemSaved}
             editorFullscreen={editorFullscreen}
             onEditorFullscreenChange={setEditorFullscreen}
