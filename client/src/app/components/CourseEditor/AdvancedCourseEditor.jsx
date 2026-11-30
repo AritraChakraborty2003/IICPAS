@@ -45,6 +45,7 @@ import {
 import { AiResultDialog, EditAiDialog, ReviewDialog, HistoryDialog, NotesDialog, PresentMode } from "./aiDialogs";
 import StudentPreviewModal from "./StudentPreviewModal";
 import QuestionBankDialog from "./QuestionBankDialog";
+import ChapterItemsDialog from "./ChapterItemsDialog";
 import { IA_BLOCKS, INFOGRAPHICS, TEMPLATES, decodeConfig, renderInfographic, aiItemsToHtml } from "./blocks";
 import { runAi, errorMessage, formatElapsed } from "./aiClient";
 import {
@@ -114,6 +115,10 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
     onAiResult,
     // Called after the MCQ question bank of this topic was saved (result summary)
     onQuestionBankSaved,
+    // Topic editor › AI › Case Study / Assignment: called after AI created
+    // case studies / assignments in the chapter, and to open one of them
+    onChapterItemsCreated,
+    onOpenChapterItem,
     sidebar,
     // Left panel shown only in full screen (e.g. a chapter / topic switcher)
     navigator,
@@ -154,6 +159,7 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
   const [ai, setAi] = useState(null); // AI result dialog state
   const [edit, setEdit] = useState(null); // "Edit with AI" dialog state
   const [bank, setBank] = useState(null); // { topicId } while the MCQ question bank is open
+  const [chapterItems, setChapterItems] = useState(null); // { kind } while the case study / assignment generator is open
   const editBlocksRef = useRef([]); // the elements the AI's block numbers refer to
   const aiStopRef = useRef(false);
   const lastAiRef = useRef(null);
@@ -1056,6 +1062,13 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
     // a random `shuffleCount` questions from it on every attempt
     // MCQ question bank of this topic: every saved question (edit / delete),
     // questions per student attempt, and AI generation of more questions
+    // Generate N case studies / assignments from this lesson into its chapter
+    chapterItems: (kind) => {
+      const c = propsRef.current.aiContext || {};
+      if (!c.chapterId) return toast("Open the topic inside a chapter first.", "warning");
+      if (htmlToText(html()).trim().length < 200) return toast("Write the lesson first - they are generated from its content.", "warning");
+      setChapterItems({ kind });
+    },
     mcqBank: () => {
       const c = propsRef.current.aiContext || {};
       if (!c.topicId) return toast("Save the topic first (Save Draft) - the question bank is stored with the saved topic.", "warning");
@@ -1369,6 +1382,17 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
           }}
           getGenerateBody={() => ({ documentText: html(), documentTitle: propsRef.current.aiContext?.title || "", ...ctxBody() })}
           onChanged={() => propsRef.current.onQuestionBankSaved?.()}
+        />
+      )}
+      {chapterItems && (
+        <ChapterItemsDialog
+          open
+          kind={chapterItems.kind}
+          chapterTitle={aiContext?.chapterTitle}
+          getBody={() => ({ documentText: html(), documentTitle: propsRef.current.aiContext?.title || "", topicId: propsRef.current.aiContext?.topicId, ...ctxBody() })}
+          onClose={() => setChapterItems(null)}
+          onCreated={(result) => onChapterItemsCreated?.(chapterItems.kind, result)}
+          onOpenItem={onOpenChapterItem}
         />
       )}
       {edit && (

@@ -18,6 +18,7 @@ import {
   MdFlag,
   MdLightbulb,
   MdBusinessCenter,
+  MdAssignment,
   MdQuiz,
   MdHelpOutline,
   MdTravelExplore,
@@ -74,7 +75,15 @@ export default function AiToolbar({ api }) {
 
       <RibbonGroup label="Learning material">
         <BigBtn icon={<MdLightbulb />} label="Examples" onClick={run("examples")} />
-        <BigBtn icon={<MdBusinessCenter />} label="Case Study" onClick={run("case-study")} />
+        {/* In a saved chapter's topic these create real case studies / assignments for the chapter */}
+        {ctx.kind === "topic" && ctx.chapterId ? (
+          <>
+            <BigBtn icon={<MdBusinessCenter />} label="Case Study" title="Generate case studies from this lesson and add them to the chapter" onClick={() => api.ai.chapterItems("case-study")} />
+            <BigBtn icon={<MdAssignment />} label="Assignment" title="Generate assignments from this lesson and add them to the chapter" onClick={() => api.ai.chapterItems("assignment")} />
+          </>
+        ) : (
+          <BigBtn icon={<MdBusinessCenter />} label="Case Study" onClick={run("case-study")} />
+        )}
         {ctx.kind !== "assignment" && ctx.kind !== "case-study" && (
           <BigBtn icon={<MdQuiz />} label="MCQ Bank" title="Generate a saved question bank for this topic; each student gets a random set" onClick={api.ai.mcqBank} />
         )}
