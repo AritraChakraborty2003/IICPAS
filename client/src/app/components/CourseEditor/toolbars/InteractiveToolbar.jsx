@@ -19,7 +19,7 @@ export default function InteractiveToolbar({ api }) {
         <RibbonGroup key={label} label={label}>
           {keys.map((k) => {
             if (k === "@gen-mcqs") {
-              return <BigBtn key={k} icon={<MdPlaylistAddCheck />} label="Generate MCQs" title="Write MCQs from the selected text or this document" onClick={() => api.ai.run("mcqs")} />;
+              return <BigBtn key={k} icon={<MdPlaylistAddCheck />} label="MCQ Bank" title="Generate a saved question bank for this topic; each student gets a random set" onClick={api.ai.mcqBank} />;
             }
             if (k === "@gen-flashcards") {
               return <BigBtn key={k} icon={<MdAutoStories />} label="Generate Flashcards" title="Write flashcards from the selected text or this document" onClick={() => api.ai.run("flashcards")} />;
