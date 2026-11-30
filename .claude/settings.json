@@ -67,7 +67,9 @@
       "Bash(grep -E \"^\\(jsdom|esbuild|happy-dom\\)$\")",
       "Bash(node test.mjs)",
       "Bash(npm pkg *)",
-      "Bash(grep -n \"loadExistingQuiz\\\\|useEffect\\(\\(\\) => {$\" client/src/app/admin-dashboard/Course/AddOrEditTopicForm.jsx)"
+      "Bash(grep -n \"loadExistingQuiz\\\\|useEffect\\(\\(\\) => {$\" client/src/app/admin-dashboard/Course/AddOrEditTopicForm.jsx)",
+      "Bash(grep -E \"^\\(tsc|esbuild|babel|next|swc\\)$\")",
+      "Bash(grep -E \"^\\(tsc|esbuild|babel\\)$\")"
     ]
   }
 }
