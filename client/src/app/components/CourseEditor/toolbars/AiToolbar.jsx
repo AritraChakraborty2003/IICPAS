@@ -78,7 +78,8 @@ export default function AiToolbar({ api }) {
         {ctx.kind !== "assignment" && ctx.kind !== "case-study" && (
           <BigBtn icon={<MdQuiz />} label="MCQ Bank" title="Generate a saved question bank for this topic; each student gets a random set" onClick={api.ai.mcqBank} />
         )}
-        <BigBtn icon={<MdQuiz />} label="Quiz (10)" onClick={run("mcqs", { count: 10 })} />
+        {/* Topics use the MCQ Bank; an inline quiz would show next to the bank's questions */}
+        {ctx.kind !== "topic" && <BigBtn icon={<MdQuiz />} label="Quiz (10)" onClick={run("mcqs", { count: 10 })} />}
         <BigBtn icon={<MdHelpOutline />} label="FAQs" onClick={run("faqs", { count: 6 })} />
         <BigBtn icon={<MdStyle />} label="Flashcards" onClick={run("flashcards", { count: 8 })} />
       </RibbonGroup>
