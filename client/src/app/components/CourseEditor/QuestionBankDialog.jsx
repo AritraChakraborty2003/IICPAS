@@ -192,7 +192,8 @@ export default function QuestionBankDialog({ open, topicId, onClose, getGenerate
       open={open}
       onClose={() => {
         if (running) toast("Generation continues in the background; reopen MCQ Bank in a minute to see the questions.", "info");
-        onClose();
+        // The editor uses the saved bank size to offer removing old inline quizzes
+        onClose({ bankTotal: bank?.total || 0, running });
       }}
       size="xl"
       title="MCQ question bank"

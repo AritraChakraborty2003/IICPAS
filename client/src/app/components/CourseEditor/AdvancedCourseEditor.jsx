@@ -1119,6 +1119,33 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
     },
   };
 
+  // Quizzes inserted into the lesson earlier ("Quiz (10)" / Knowledge Check)
+  // would show next to the MCQ bank's questions. Once the topic has a bank,
+  // offer to remove them so students and the preview see only the bank.
+  const removeOldInlineQuizzes = async (bankTotal) => {
+    const blocks = [...(root()?.querySelectorAll('[data-ce-block="quiz"]') || [])];
+    if (!blocks.length) return;
+    const n = blocks.length;
+    const r = await Swal.fire({
+      title: `Remove ${n} old quiz${n === 1 ? "" : "zes"} from the lesson?`,
+      html: `<p style="font-size:14px">This lesson still contains ${n} quiz block${n === 1 ? "" : "s"} generated earlier, so students (and the preview) would see those questions as well as the ${bankTotal} saved in the MCQ question bank.<br><br>Remove ${n === 1 ? "it" : "them"} so only the question bank is used? You can restore ${n === 1 ? "it" : "them"} from Review › History.</p>`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "Remove old quiz",
+      cancelButtonText: "Keep",
+    });
+    if (!r.isConfirmed) return;
+    if (docKey) setHistory(pushHistory(docKey, html(), "Before removing old quizzes"));
+    blocks.forEach((b) => {
+      const next = b.nextElementSibling;
+      // wrap() adds an empty paragraph after every interactive block
+      if (next?.tagName === "P" && !next.textContent.trim() && !next.querySelector("img,iframe,video")) next.remove();
+      b.remove();
+    });
+    afterChange();
+    toast(`Old quiz removed. Save the topic so students see only the question bank.`);
+  };
+
   // ---------------------------------------------------------------------
   // Imperative API for parent forms (apiRef lets long-lived DOM handlers use the latest api)
   // ---------------------------------------------------------------------
@@ -1304,7 +1331,10 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
         <QuestionBankDialog
           open
           topicId={bank.topicId}
-          onClose={() => setBank(null)}
+          onClose={({ bankTotal = 0, running = false } = {}) => {
+            setBank(null);
+            if (bankTotal > 0 && !running) removeOldInlineQuizzes(bankTotal);
+          }}
           getGenerateBody={() => ({ documentText: html(), documentTitle: propsRef.current.aiContext?.title || "", ...ctxBody() })}
           onChanged={() => propsRef.current.onQuestionBankSaved?.()}
         />
