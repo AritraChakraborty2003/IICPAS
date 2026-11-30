@@ -64,7 +64,9 @@
       "Bash(python3 -I - TopicWorkspace.jsx)",
       "Bash(awk 'NR>=636 && NR<=720' blocks.js)",
       "Bash(awk 'NR>=643 && NR<=680' blocks.js)",
-      "Bash(grep -E \"^\\(jsdom|esbuild|happy-dom\\)$\")"
+      "Bash(grep -E \"^\\(jsdom|esbuild|happy-dom\\)$\")",
+      "Bash(node test.mjs)",
+      "Bash(npm pkg *)"
     ]
   }
 }

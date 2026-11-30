@@ -40,10 +40,10 @@ import {
   SourceDialog,
   PasteAiDialog,
 } from "./dialogs";
-import { AiResultDialog, EditAiDialog, ReviewDialog, HistoryDialog, NotesDialog, PresentMode } from "./aiDialogs";
+import { AiResultDialog, EditAiDialog, McqBankDialog, ReviewDialog, HistoryDialog, NotesDialog, PresentMode } from "./aiDialogs";
 import StudentPreviewModal from "./StudentPreviewModal";
 import { IA_BLOCKS, INFOGRAPHICS, TEMPLATES, decodeConfig, renderInfographic, aiItemsToHtml } from "./blocks";
-import { runAi, errorMessage, formatElapsed } from "./aiClient";
+import { runAi, aiHttp, errorMessage, formatElapsed } from "./aiClient";
 import {
   esc,
   countStats,
@@ -109,6 +109,8 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
     previewMeta,
     livePreview,
     onAiResult,
+    // Called after the MCQ question bank of this topic was saved (result summary)
+    onQuestionBankSaved,
     sidebar,
     // Left panel shown only in full screen (e.g. a chapter / topic switcher)
     navigator,
@@ -127,7 +129,7 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
   const initialValue = useRef(value || "");
   const propsRef = useRef({});
   const apiRef = useRef(null);
-  propsRef.current = { onChange, onBlur, onReady, aiContext, docKey, livePreview, onAiResult };
+  propsRef.current = { onChange, onBlur, onReady, aiContext, docKey, livePreview, onAiResult, onQuestionBankSaved };
 
   const visibleTabs = useMemo(() => EDITOR_TABS.filter(([id]) => !tabs || tabs.includes(id)), [tabs]);
   const [tab, setTab] = useState(visibleTabs[0]?.[0] || "home");
@@ -148,6 +150,7 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
   const painterRef = useRef(null);
   const [ai, setAi] = useState(null); // AI result dialog state
   const [edit, setEdit] = useState(null); // "Edit with AI" dialog state
+  const [bank, setBank] = useState(null); // MCQ question bank progress / result
   const editBlocksRef = useRef([]); // the elements the AI's block numbers refer to
   const aiStopRef = useRef(false);
   const lastAiRef = useRef(null);
@@ -1025,6 +1028,102 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
       doRun();
     },
     repeat: () => lastAiRef.current && api.ai.run(lastAiRef.current.action, lastAiRef.current.extra),
+    // MCQ question bank: generated once, saved to the topic, and students get
+    // a random `shuffleCount` questions from it on every attempt
+    mcqBank: async () => {
+      const c = propsRef.current.aiContext || {};
+      if (!c.topicId) return toast("Save the topic first (Save Draft) - the question bank is stored with the saved topic.", "warning");
+      let current = { total: 0, shuffleCount: 5 };
+      try {
+        const { data } = await aiHttp.get(`/ai-course/mcq-bank/${c.topicId}`);
+        current = data.bank || current;
+      } catch (err) {
+        return toast(errorMessage(err, "Could not load the question bank."), "error");
+      }
+      const has = current.total > 0;
+      const field = "display:block;width:100%;margin:4px 0 0;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px";
+      const label = "display:block;text-align:left;font-size:13px;font-weight:600;color:#334155;margin-top:12px";
+      const res = await Swal.fire({
+        title: "MCQ question bank",
+        html: `<div style="text-align:left;font-size:14px;color:#475569">
+            ${has ? `<p style="margin:0 0 4px;padding:8px 10px;border-radius:8px;background:#eff6ff;color:#1e3a8a">This topic has <b>${current.total}</b> saved questions; each student attempt shows <b>${current.shuffleCount}</b> at random.</p>` : `<p style="margin:0">Questions are generated once from this lesson and saved. Every student attempt shows a random set, so no AI is used per student.</p>`}
+            <label style="${label}">Total questions to generate
+              <input id="ce-bank-total" type="number" min="5" max="500" value="200" style="${field}"></label>
+            <label style="${label}">Questions per student attempt (shuffle count)
+              <input id="ce-bank-shuffle" type="number" min="1" max="100" value="${current.shuffleCount || 5}" style="${field}"></label>
+            ${has ? `<label style="${label}">Existing questions
+              <select id="ce-bank-mode" style="${field}">
+                <option value="add">Keep them and add the new questions (no repeats)</option>
+                <option value="replace">Replace them with the new questions</option>
+              </select></label>` : ""}
+            <p style="margin:12px 0 0;font-size:12px;color:#64748b">Generated from the lesson text in the editor. 200 questions take about 1-3 minutes.</p>
+          </div>`,
+        width: 560,
+        focusConfirm: false,
+        showCancelButton: true,
+        showDenyButton: has,
+        denyButtonText: "Save shuffle count only",
+        denyButtonColor: "#475569",
+        confirmButtonText: "Generate & save",
+        preDeny: () => {
+          const shuffleCount = parseInt(document.getElementById("ce-bank-shuffle")?.value, 10);
+          if (!(shuffleCount >= 1 && shuffleCount <= 100)) {
+            Swal.showValidationMessage("Questions per attempt must be between 1 and 100.");
+            return false;
+          }
+          return { shuffleCount };
+        },
+        preConfirm: () => {
+          const total = parseInt(document.getElementById("ce-bank-total")?.value, 10);
+          const shuffleCount = parseInt(document.getElementById("ce-bank-shuffle")?.value, 10);
+          if (!(total >= 5 && total <= 500)) {
+            Swal.showValidationMessage("Total questions must be between 5 and 500.");
+            return false;
+          }
+          if (!(shuffleCount >= 1 && shuffleCount <= 100)) {
+            Swal.showValidationMessage("Questions per attempt must be between 1 and 100.");
+            return false;
+          }
+          return { total, shuffleCount, mode: document.getElementById("ce-bank-mode")?.value || "add" };
+        },
+      });
+      if (res.isDenied && res.value) {
+        try {
+          const { data } = await aiHttp.put(`/ai-course/mcq-bank/${c.topicId}/settings`, { shuffleCount: res.value.shuffleCount });
+          toast(`Saved. Students now get ${data.bank.shuffleCount} random questions from ${data.bank.total}.`);
+        } catch (err) {
+          toast(errorMessage(err, "Could not save the setting."), "error");
+        }
+        return;
+      }
+      if (!res.isConfirmed || !res.value) return;
+      const { total, shuffleCount, mode } = res.value;
+      const doRun = async () => {
+        aiStopRef.current = false;
+        setBank({ status: "running", elapsed: "0:00", progress: { done: 0, total }, retry: doRun });
+        try {
+          const { result } = await runAi(
+            `/ai-course/mcq-bank/${c.topicId}`,
+            { total, shuffleCount, mode, documentText: html(), documentTitle: c.title || "", ...ctxBody() },
+            {
+              onTick: (job, ms) =>
+                setBank((s) => (s ? { ...s, elapsed: formatElapsed(ms), progress: job?.progress || s.progress } : s)),
+              shouldStop: () => aiStopRef.current,
+              maxMs: 400000,
+            }
+          );
+          setBank({ status: "done", result, retry: doRun });
+          propsRef.current.onQuestionBankSaved?.(result);
+        } catch (err) {
+          if (aiStopRef.current) {
+            setBank(null);
+            return toast("Generation continues in the background; the questions are saved when it finishes.", "info");
+          }
+          setBank({ status: "error", error: errorMessage(err), retry: doRun });
+        }
+      };
+      doRun();
+    },
     full: async () => {
       const c = propsRef.current.aiContext || {};
       if (!c.kind) return;
@@ -1287,6 +1386,21 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
         }}
       />
       <PresentMode open={d.name === "present"} onClose={close} html={d.name === "present" ? html() : ""} title={previewTitle || aiContext?.title} />
+      {bank && (
+        <McqBankDialog
+          open
+          status={bank.status}
+          elapsed={bank.elapsed}
+          progress={bank.progress}
+          error={bank.error}
+          result={bank.result}
+          onRetry={bank.retry}
+          onStop={() => {
+            aiStopRef.current = true;
+          }}
+          onClose={() => setBank(null)}
+        />
+      )}
       {edit && (
         <EditAiDialog
           open
