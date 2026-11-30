@@ -66,8 +66,6 @@ export default function ChapterItemEditor({
     </div>
   );
 
-  const iconBtn = "rounded p-1.5 text-xl text-slate-600 hover:bg-slate-200";
-
   if (!editorFullscreen) {
     return (
       <div className="space-y-3">
