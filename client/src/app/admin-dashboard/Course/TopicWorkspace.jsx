@@ -386,6 +386,8 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
             editorFullscreen={editorFullscreen}
             onEditorFullscreenChange={setEditorFullscreen}
             editorNavigator={navigatorEl}
+            onChapterItemsCreated={() => setItemsRefreshKey((n) => n + 1)}
+            onOpenChapterItem={(kind, id) => openItem(kind, current.chapter, id)}
           />
         )}
       </div>

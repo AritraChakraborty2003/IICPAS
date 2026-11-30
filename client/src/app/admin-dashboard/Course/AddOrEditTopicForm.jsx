@@ -211,6 +211,9 @@ export default function AddOrEditTopicForm({
   editorNavigator,
   editorFullscreen,
   onEditorFullscreenChange,
+  // AI › Case Study / Assignment created items in the chapter / open one of them
+  onChapterItemsCreated,
+  onOpenChapterItem,
 }) {
   const editor = useRef(null);
   const advEditorRef = useRef(null);
@@ -3777,6 +3780,8 @@ export default function AddOrEditTopicForm({
               onReady={handleEditorReady}
               onAiResult={handleAiResult}
               onQuestionBankSaved={handleQuestionBankSaved}
+              onChapterItemsCreated={onChapterItemsCreated}
+              onOpenChapterItem={onOpenChapterItem}
               minHeight={520}
               docKey={`topic-${topic?._id || `new-${chapterId}`}`}
               aiContext={{
