@@ -278,6 +278,7 @@ export const publicJob = (job) =>
     status: job.status,
     result: job.status === "completed" ? job.result : null,
     error: job.error,
+    progress: job.progress || null,
     createdAt: job.createdAt,
     completedAt: job.completedAt,
   };

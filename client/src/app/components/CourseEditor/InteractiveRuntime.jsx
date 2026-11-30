@@ -4,7 +4,49 @@
 // through document-level event delegation. Mounted once in the root layout.
 // Blocks inside the editing canvas are left alone so authoring is unaffected.
 import { useEffect } from "react";
+import { getApiBase } from "@/lib/apiBase";
 import "./courseContent.css";
+
+// ---------------------------------------------------------------------------
+// Answer sounds: the same correct/wrong sounds the Digital Hub quiz uses
+// (admin-configurable via /quiz-sounds/settings, falling back to the bundled
+// files). Settings are fetched once, lazily, on the first answer.
+// ---------------------------------------------------------------------------
+const DEFAULT_SOUNDS = { correct: "/sounds/success.mp3", wrong: "/sounds/error.mp3" };
+let soundsPromise = null;
+
+const resolveSoundUrl = (value, fallback) => {
+  const raw = String(value || "").trim();
+  if (!raw) return fallback;
+  if (/^https?:\/\//i.test(raw) || raw.startsWith("/sounds/")) return raw;
+  const origin = getApiBase().replace(/\/api\/?$/i, "");
+  return `${origin}/${raw.replace(/^\/+/, "")}`;
+};
+
+const loadSounds = () => {
+  if (!soundsPromise) {
+    soundsPromise = fetch(`${getApiBase()}/quiz-sounds/settings`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => ({
+        correct: resolveSoundUrl(d?.settings?.correctAnswerSound, DEFAULT_SOUNDS.correct),
+        wrong: resolveSoundUrl(d?.settings?.wrongAnswerSound, DEFAULT_SOUNDS.wrong),
+      }))
+      .catch(() => DEFAULT_SOUNDS);
+  }
+  return soundsPromise;
+};
+
+const playAnswerSound = (ok) => {
+  // Don't let a slow settings request delay the sound by more than a moment.
+  const timeout = new Promise((res) => setTimeout(() => res(DEFAULT_SOUNDS), 600));
+  Promise.race([loadSounds(), timeout]).then((s) => {
+    try {
+      new Audio(ok ? s.correct : s.wrong).play().catch(() => {});
+    } catch {
+      // Audio unavailable - answering still works silently.
+    }
+  });
+};
 
 const inEditor = (el) => !!el.closest(".jodit-wysiwyg, [contenteditable='true']");
 
@@ -59,8 +101,26 @@ const resetBlock = (block) => {
     s.value = "";
     s.classList.remove("is-correct", "is-wrong");
   });
-  block.querySelectorAll("[data-done]").forEach((n) => delete n.dataset.done);
+  block.querySelectorAll("[data-done]").forEach((n) => {
+    delete n.dataset.done;
+    delete n.dataset.ok;
+  });
   delete block.dataset.done;
+};
+
+// Marks one Knowledge Check question, and once every question in the block is
+// answered shows the total score.
+const answerQuizQuestion = (quizQ, block) => {
+  const ok = markOptions(quizQ);
+  quizQ.dataset.done = "1";
+  quizQ.dataset.ok = ok ? "1" : "0";
+  setFeedback(quizQ, ok);
+  const qs = [...block.querySelectorAll(".ce-quiz-q")];
+  if (qs.every((q) => q.dataset.done)) {
+    block.dataset.done = "1";
+    setScore(block, `You scored ${qs.filter((q) => q.dataset.ok === "1").length} / ${qs.length}`);
+  }
+  return ok;
 };
 
 const fmt = (n) => (Number.isFinite(n) ? n.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "-");
@@ -124,8 +184,10 @@ const ACTIONS = {
   "pick-opt": (btn, block) => {
     const quizQ = btn.closest(".ce-quiz-q");
     if (quizQ) {
+      // Single-answer question: lock in and reveal on the first click.
       if (quizQ.dataset.done) return;
       quizQ.querySelectorAll(".ce-opt").forEach((o) => o.classList.toggle("is-selected", o === btn));
+      playAnswerSound(answerQuizQuestion(quizQ, block));
       return;
     }
     if (block.dataset.done) return;
@@ -133,6 +195,7 @@ const ACTIONS = {
     const ok = markOptions(block);
     block.dataset.done = "1";
     setFeedback(block, ok);
+    playAnswerSound(ok);
   },
   "toggle-opt": (btn) => {
     const scope = btn.closest(".ce-quiz-q") || btn.closest(".ce-ia");
@@ -144,19 +207,17 @@ const ACTIONS = {
     const ok = markOptions(block);
     block.dataset.done = "1";
     setFeedback(block, ok, ok ? "Correct!" : "Not quite - the correct options are highlighted.");
+    playAnswerSound(ok);
   },
+  // Single-answer questions are marked as soon as they are clicked; Submit
+  // marks whatever is left (multi-answer and unanswered questions) and scores.
   "submit-quiz": (btn, block) => {
     if (block.dataset.done) return;
-    const qs = [...block.querySelectorAll(".ce-quiz-q")];
-    let score = 0;
-    qs.forEach((q) => {
-      const ok = markOptions(q);
-      if (ok) score += 1;
-      q.dataset.done = "1";
-      setFeedback(q, ok);
-    });
-    block.dataset.done = "1";
-    setScore(block, `You scored ${score} / ${qs.length}`);
+    const pending = [...block.querySelectorAll(".ce-quiz-q")].filter((q) => !q.dataset.done);
+    pending.forEach((q) => answerQuizQuestion(q, block));
+    if (pending.some((q) => q.querySelector(".ce-opt.is-selected"))) {
+      playAnswerSound(pending.every((q) => q.dataset.ok === "1"));
+    }
   },
   reset: (btn, block) => resetBlock(block),
   "check-fill": (btn, block) => {

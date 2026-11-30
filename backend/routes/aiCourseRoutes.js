@@ -32,6 +32,14 @@ import {
 } from "../services/ai/aiPrompts.js";
 import { runAiJob, publicJob } from "../services/ai/n8nAiService.js";
 import { normalizeOutlineChapter, normalizeOutlineTopic } from "../utils/aiText.js";
+import {
+  startMcqBankJob,
+  getBankSummary,
+  saveShuffleCount,
+  lessonText,
+  MAX_BANK_TOTAL,
+  MAX_SHUFFLE_COUNT,
+} from "../services/ai/mcqBankService.js";
 
 const router = Router();
 router.use(requireAuth, requireContentAccess);
@@ -533,6 +541,73 @@ router.post("/edit", async (req, res) => {
   } catch (err) {
     console.error("AI edit error:", err);
     res.status(500).json({ message: "Failed to start the AI edit" });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// MCQ question bank of a topic (saved to its Quiz; students get a random
+// `shuffleCount` questions per attempt in the Digital Hub)
+// ---------------------------------------------------------------------------
+const loadTopic = async (topicId, res) => {
+  if (!isId(topicId)) {
+    res.status(400).json({ message: "Save the topic first - the question bank belongs to a saved topic." });
+    return null;
+  }
+  const topic = await Topic.findById(topicId).select("title content draftContent");
+  if (!topic) res.status(404).json({ message: "Topic not found" });
+  return topic;
+};
+
+router.get("/mcq-bank/:topicId", async (req, res) => {
+  try {
+    const topic = await loadTopic(req.params.topicId, res);
+    if (!topic) return;
+    res.json({ success: true, bank: await getBankSummary(topic._id) });
+  } catch (err) {
+    console.error("MCQ bank summary error:", err);
+    res.status(500).json({ message: "Failed to load the question bank" });
+  }
+});
+
+// Change only the number of questions per student attempt (no AI)
+router.put("/mcq-bank/:topicId/settings", async (req, res) => {
+  try {
+    const topic = await loadTopic(req.params.topicId, res);
+    if (!topic) return;
+    const quiz = await saveShuffleCount(topic._id, clampInt(req.body.shuffleCount, 1, MAX_SHUFFLE_COUNT, 5));
+    if (!quiz) return res.status(404).json({ message: "This topic has no question bank yet. Generate questions first." });
+    res.json({ success: true, bank: await getBankSummary(topic._id) });
+  } catch (err) {
+    console.error("MCQ bank settings error:", err);
+    res.status(500).json({ message: "Failed to save the setting" });
+  }
+});
+
+router.post("/mcq-bank/:topicId", async (req, res) => {
+  try {
+    const topic = await loadTopic(req.params.topicId, res);
+    if (!topic) return;
+    const title = text(req.body.documentTitle || topic.title, 300).trim();
+    // The editor's current text (may be an unsaved draft), else the saved lesson
+    const lesson =
+      lessonText(req.body.documentText) || lessonText(topic.draftContent) || lessonText(topic.content);
+    if (lesson.length < 200) {
+      return res.status(400).json({ message: "Write the lesson first - questions are generated from its content." });
+    }
+    const ctx = await loadItemContext({ ...req.body, title, existingContent: "" });
+    const job = await startMcqBankJob({
+      topicId: topic._id,
+      total: clampInt(req.body.total, 5, MAX_BANK_TOTAL, 200),
+      shuffleCount: clampInt(req.body.shuffleCount, 1, MAX_SHUFFLE_COUNT, 5),
+      mode: req.body.mode === "replace" ? "replace" : "add",
+      ctx: { courseTitle: ctx.courseTitle, chapterTitle: ctx.chapterTitle, title },
+      lessonText: lesson,
+      userId: req.user?._id,
+    });
+    respondWithJob(res, job);
+  } catch (err) {
+    console.error("MCQ bank error:", err);
+    res.status(err.status || 500).json({ message: err.status ? err.message : "Failed to start question generation" });
   }
 });
 

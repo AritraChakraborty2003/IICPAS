@@ -18,6 +18,7 @@ const AiJobSchema = new Schema(
         "assist-json", // editor AI tab action returning MCQs / FAQs / flashcards
         "review", // editor Review tab (spelling, grammar, readability)
         "edit", // editor "Edit with AI": targeted block edits (JSON)
+        "mcq-bank", // MCQ question bank for a topic, saved straight to its Quiz
         "topics", // AI Topic Generator (topics for one chapter)
         "lesson", // AI content generator: structured lesson JSON -> HTML
         // legacy values kept so older job records stay valid
@@ -36,6 +37,8 @@ const AiJobSchema = new Schema(
     rawOutput: { type: String, default: "" },
     result: { type: Schema.Types.Mixed, default: null },
     error: { type: String, default: "" },
+    // Multi-step jobs (MCQ bank) report how far they are: { done, total }
+    progress: { type: Schema.Types.Mixed, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: "Employee", default: null },
     completedAt: { type: Date },
   },

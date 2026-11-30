@@ -300,12 +300,16 @@ interface QuizQuestion {
   question: string;
   options: string[];
   answer: string;
+  explanation?: string;
 }
 
 interface QuizData {
   _id: string;
   topic: string;
   questions: QuizQuestion[];
+  // Questions per attempt, picked at random from the topic's question bank
+  shuffleCount?: number;
+  totalQuestions?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -2064,13 +2068,16 @@ export default function DigitalHubClient({
         setQuizRewardSummary(null);
 
         const response = await axios.get(
-          `${API_BASE}/quizzes/topic/${topicId}`,
+          `${API_BASE}/quizzes/topic/${topicId}?sample=1`,
         );
         console.log("Quiz API response:", response.data);
 
         if (response.data.success && response.data.quiz) {
           const quiz = response.data.quiz as QuizData;
-          const randomizedQuestions = getRandomQuestions(quiz.questions || []);
+          const randomizedQuestions = getRandomQuestions(
+            quiz.questions || [],
+            quiz.shuffleCount || QUIZ_QUESTION_LIMIT,
+          );
           const randomizedQuiz = {
             ...quiz,
             questions: randomizedQuestions,
@@ -5130,6 +5137,15 @@ export default function DigitalHubClient({
                                     },
                                   )}
                                 </div>
+                                {question.explanation &&
+                                  selectedAnswers[question._id] && (
+                                    <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 px-4 py-2 text-sm text-slate-700">
+                                      <span className="font-semibold">
+                                        Explanation:
+                                      </span>{" "}
+                                      {question.explanation}
+                                    </p>
+                                  )}
                               </div>
                             ),
                           )}

@@ -1,6 +1,16 @@
 import Quiz from "../../models/Content/Quiz.js";
 import Topic from "../../models/Content/Topic.js";
 
+// Unbiased random sample (Fisher-Yates) of `count` questions
+const pickRandom = (questions = [], count = 5) => {
+  const a = [...questions];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a.slice(0, Math.min(count, a.length));
+};
+
 // Create Quiz (assumes body includes topic and questions)
 export const createQuiz = async (req, res) => {
   try {
@@ -42,6 +52,18 @@ export const getQuizByTopic = async (req, res) => {
       });
     }
     
+    // Students (?sample=1) get only `shuffleCount` random questions from the
+    // bank, so a large bank is not sent to the browser on every attempt.
+    if (req.query.sample) {
+      const data = quiz.toObject();
+      const count = Math.max(1, Number(data.shuffleCount) || 5);
+      return res.json({
+        success: true,
+        hasQuiz: true,
+        quiz: { ...data, questions: pickRandom(data.questions || [], count), totalQuestions: (data.questions || []).length },
+      });
+    }
+
     res.json({ success: true, quiz, hasQuiz: true });
   } catch (error) {
     console.error("Error getting quiz by topic:", error);
@@ -123,9 +145,7 @@ export const getRandomQuizQuestions = async (req, res) => {
       return res.status(404).json({ success: false, error: "Quiz not found for this topic" });
     }
 
-    const allQuestions = quiz.questions;
-    const shuffled = allQuestions.sort(() => 0.5 - Math.random());
-    const picked = shuffled.slice(0, Math.min(5, allQuestions.length));
+    const picked = pickRandom(quiz.questions, Math.max(1, Number(quiz.shuffleCount) || 5));
     res.json({ success: true, questions: picked });
   } catch (error) {
     console.error("Error getting random questions:", error);

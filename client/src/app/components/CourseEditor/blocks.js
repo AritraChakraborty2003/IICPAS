@@ -186,10 +186,15 @@ export const IA_BLOCKS = {
             `<div class="ce-quiz-q" data-ce-multi="${q.answers.length > 1 ? 1 : 0}"><p class="ce-q"><span class="ce-q-num">${n + 1}.</span> ${esc(q.question)}</p>${optionList(q.options, new Set(q.answers), q.answers.length > 1)}${feedback(q.explanation)}</div>`
         )
         .join("");
+      // Single-answer questions are marked on the first click, so Submit is
+      // only needed when a question has several correct options.
+      const submit = qs.some((q) => q.answers.length > 1)
+        ? `<button type="button" class="ce-btn" data-ce-action="submit-quiz">Submit answers</button>`
+        : "";
       return wrap(
         "quiz",
         c,
-        `${head("📝", "Knowledge Check", c.title)}${items}<div class="ce-ia-actions"><button type="button" class="ce-btn" data-ce-action="submit-quiz">Submit answers</button><button type="button" class="ce-btn-link" data-ce-action="reset">Retake</button><span class="ce-score" hidden></span></div>`
+        `${head("📝", "Knowledge Check", c.title)}${items}<div class="ce-ia-actions">${submit}<button type="button" class="ce-btn-link" data-ce-action="reset">Retake</button><span class="ce-score" hidden></span></div>`
       );
     },
   },

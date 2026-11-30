@@ -408,3 +408,32 @@ ${JSON_RULES} Use exactly this shape:
   "readability": { "level": string, "summary": string },
   "suggestions": [ string ]
 }`;
+
+// ---------------------------------------------------------------------------
+// MCQ question bank: one batch of a large, saved bank for a lesson. Students
+// get a random few from the bank on every attempt, so it is generated once.
+// ---------------------------------------------------------------------------
+export const buildMcqBankPrompt = (x) => `You are an experienced examiner at IICPA Institute writing a question bank for a lesson.
+
+Write exactly ${x.count} multiple-choice questions that test the lesson below.
+${x.focus ? `Concentrate on this part of the lesson (other parts only where needed):\n"""\n${x.focus}\n"""\n` : ""}
+Difficulty mix for this batch: ${x.difficulty || "about one third easy recall, one third understanding, one third application / scenario questions with figures"}.
+
+Rules:
+- Base every question and answer strictly on the lesson text. Do not use outside facts, rates, dates or thresholds that are not in the lesson.
+- Each question tests one distinct point; no two questions in the batch may ask the same thing in different words.
+- Exactly 4 options per question, one clearly correct; distractors must be plausible and similar in length. Never use "All of the above" or "None of the above".
+- Vary the position of the correct option (A, B, C and D roughly equally).
+- Keep questions under 40 words and options under 20 words. The explanation is one short sentence saying why the answer is correct.
+${x.avoid?.length ? `\nThese questions already exist in the bank. Do NOT repeat or rephrase them:\n${x.avoid.map((q) => `- ${q}`).join("\n")}\n` : ""}
+Course: ${x.courseTitle || ""}
+Chapter: ${x.chapterTitle || ""}
+Lesson title: ${x.title || ""}
+
+Lesson text:
+"""
+${x.lessonText}
+"""
+
+${JSON_RULES} Use exactly this shape:
+{ "questions": [ { "question": string, "options": [string, string, string, string], "answer": number (0-based index of the correct option), "explanation": string } ] }`;
