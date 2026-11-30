@@ -9,6 +9,7 @@ import { getApiBase } from "@/lib/apiBase";
 import { useAuth } from "@/contexts/AuthContext";
 import AddOrEditTopicForm from "./AddOrEditTopicForm";
 import EditorTopicNavigator from "./EditorTopicNavigator";
+import ChapterItemEditor, { ITEM_KINDS } from "./ChapterItemEditor";
 
 const API_BASE = getApiBase();
 
@@ -29,6 +30,8 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
   const [editorFullscreen, setEditorFullscreen] = useState(false);
   const [collapsed, setCollapsed] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Bumped after an assignment / case study is saved so the navigator reloads them
+  const [itemsRefreshKey, setItemsRefreshKey] = useState(0);
   const dirtyRef = useRef(false);
   const setDirty = useCallback((d) => {
     dirtyRef.current = d;
@@ -68,7 +71,7 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
     if (!dirtyRef.current) return true;
     const r = await Swal.fire({
       title: "Unsaved changes",
-      text: "This topic has changes that are not saved. Leave without saving?",
+      text: "This page has changes that are not saved. Leave without saving?",
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Leave without saving",
@@ -97,6 +100,60 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
     dirtyRef.current = false;
     setCurrent({ chapter, topic: null, key: `new-${Date.now()}` });
     return true;
+  };
+
+  // Assignments / case studies open in the same editor (current.item = { kind, data, title, autoGenerate })
+  const openItem = async (kind, chapter, id) => {
+    if (current.item?.kind === kind && current.item?.data?._id === id) return;
+    if (!(await confirmLeave())) return;
+    setLoadingTopic(id);
+    try {
+      const res = await axios.get(`${API_BASE}/${ITEM_KINDS[kind].endpoint}/${id}`);
+      dirtyRef.current = false;
+      setCurrent({ chapter, topic: null, item: { kind, data: res.data?.data ?? res.data }, key: `${kind}-${id}-${Date.now()}` });
+    } catch {
+      Swal.fire("Error", `Could not load this ${ITEM_KINDS[kind].label.toLowerCase()}.`, "error");
+    } finally {
+      setLoadingTopic(null);
+    }
+  };
+
+  const newItem = async (kind, chapter) => {
+    const label = ITEM_KINDS[kind].label.toLowerCase();
+    if (!(await confirmLeave())) return;
+    const { value, isConfirmed } = await Swal.fire({
+      title: `New ${label}`,
+      html: `<p style="font-size:14px;margin:0 0 8px">For chapter <b>${String(chapter.title || "").replace(/[<>&"]/g, "")}</b>. It is created when you save it.</p>
+        <input id="ce-new-item-title" class="swal2-input" style="width:100%;margin:0" placeholder="${ITEM_KINDS[kind].label} title">
+        <label style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:14px"><input id="ce-new-item-ai" type="checkbox" checked> Write it with AI now</label>`,
+      focusConfirm: false,
+      showCancelButton: true,
+      confirmButtonText: `Create ${label}`,
+      didOpen: () => document.getElementById("ce-new-item-title")?.focus(),
+      preConfirm: () => {
+        const title = document.getElementById("ce-new-item-title")?.value.trim();
+        if (!title) {
+          Swal.showValidationMessage(`Enter the ${label} title`);
+          return false;
+        }
+        return { title, ai: !!document.getElementById("ce-new-item-ai")?.checked };
+      },
+    });
+    if (!isConfirmed || !value) return;
+    dirtyRef.current = false;
+    setCurrent({ chapter, topic: null, item: { kind, data: null, title: value.title, autoGenerate: value.ai }, key: `${kind}-new-${Date.now()}` });
+  };
+
+  const handleItemSaved = async ({ kind, id } = {}) => {
+    dirtyRef.current = false;
+    setItemsRefreshKey((n) => n + 1);
+    if (!id) return;
+    try {
+      const res = await axios.get(`${API_BASE}/${ITEM_KINDS[kind].endpoint}/${id}`);
+      setCurrent((c) => ({ ...c, item: { kind, data: res.data?.data ?? res.data }, key: `${kind}-${id}-${Date.now()}` }));
+    } catch {
+      /* keep the current view */
+    }
   };
 
   const addChapter = async () => {
@@ -189,6 +246,26 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
   const exit = async () => {
     if (await confirmLeave()) onExit?.();
   };
+
+  const navigatorEl = (
+    <EditorTopicNavigator
+      courseName={courseName}
+      chapters={chapters}
+      currentChapterId={current.chapter?._id}
+      currentTopicId={current.topic?._id}
+      loadingTopicId={loadingTopic}
+      onOpenTopic={openTopic}
+      // A new topic needs its title, which is entered outside the full-screen editor
+      onNewTopic={async (ch) => {
+        if (await newTopic(ch)) setEditorFullscreen(false);
+      }}
+      currentItem={current.item ? { kind: current.item.kind, id: current.item.data?._id } : null}
+      onOpenItem={openItem}
+      onNewItem={newItem}
+      itemsRefreshKey={itemsRefreshKey}
+      canAdd={canAdd}
+    />
+  );
 
   const iconBtn = "rounded p-0.5 text-[11px] text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-30";
 
@@ -296,9 +373,28 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
       {/* Editor */}
       <div className="relative min-w-0 flex-1">
         {loadingTopic && (
-          <div className="absolute inset-0 z-40 flex items-start justify-center bg-white/60 pt-32 text-sm font-semibold text-slate-600">Loading topic…</div>
+          <div className="absolute inset-0 z-40 flex items-start justify-center bg-white/60 pt-32 text-sm font-semibold text-slate-600">Loading…</div>
         )}
-        {current.chapter && (
+        {current.chapter && current.item && (
+          <ChapterItemEditor
+            key={current.key}
+            kind={current.item.kind}
+            item={current.item.data}
+            initialTitle={current.item.title}
+            autoGenerate={current.item.autoGenerate}
+            chapterId={current.chapter._id}
+            chapterName={current.chapter.title}
+            courseId={courseId}
+            courseName={courseName}
+            onDirtyChange={setDirty}
+            onCancel={exit}
+            onSaved={handleItemSaved}
+            editorFullscreen={editorFullscreen}
+            onEditorFullscreenChange={setEditorFullscreen}
+            editorNavigator={navigatorEl}
+          />
+        )}
+        {current.chapter && !current.item && (
           <AddOrEditTopicForm
             key={current.key}
             chapterId={current.chapter._id}
@@ -311,21 +407,7 @@ export default function TopicWorkspace({ courseId, courseName, chapter: initialC
             onSaved={handleSaved}
             editorFullscreen={editorFullscreen}
             onEditorFullscreenChange={setEditorFullscreen}
-            editorNavigator={
-              <EditorTopicNavigator
-                courseName={courseName}
-                chapters={chapters}
-                currentChapterId={current.chapter?._id}
-                currentTopicId={current.topic?._id}
-                loadingTopicId={loadingTopic}
-                onOpenTopic={openTopic}
-                // A new topic needs its title, which is entered outside the full-screen editor
-                onNewTopic={async (ch) => {
-                  if (await newTopic(ch)) setEditorFullscreen(false);
-                }}
-                canAdd={canAdd}
-              />
-            }
+            editorNavigator={navigatorEl}
           />
         )}
       </div>

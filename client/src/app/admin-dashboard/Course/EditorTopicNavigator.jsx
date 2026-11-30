@@ -1,7 +1,13 @@
 "use client";
 // Chapter / topic switcher shown inside the full-screen editor, so admins can
-// move between topics without leaving full screen or going back to the list.
+// move between topics, assignments and case studies without leaving full
+// screen or going back to the list.
 import React, { useEffect, useState } from "react";
+import axios from "axios";
+import { getApiBase } from "@/lib/apiBase";
+import { ITEM_KINDS } from "./ChapterItemEditor";
+
+const API_BASE = getApiBase();
 
 export default function EditorTopicNavigator({
   courseName,
@@ -11,6 +17,11 @@ export default function EditorTopicNavigator({
   loadingTopicId,
   onOpenTopic,
   onNewTopic,
+  // Assignments / case studies of the chapter ({ kind, id } of the open one)
+  currentItem,
+  onOpenItem,
+  onNewItem,
+  itemsRefreshKey = 0,
   canAdd = true,
 }) {
   // The dropdown only changes which chapter's topics are listed; a topic opens on click
@@ -28,6 +39,39 @@ export default function EditorTopicNavigator({
 
   const chapter = chapters.find((c) => c._id === chapterId);
   const topics = chapter?.topics || [];
+
+  // "topics" | "assignment" | "case-study"
+  const [section, setSection] = useState(currentItem?.kind || "topics");
+  useEffect(() => {
+    if (currentItem?.kind) setSection(currentItem.kind);
+  }, [currentItem?.kind]);
+
+  const itemsEnabled = !!onOpenItem;
+  const [items, setItems] = useState({ chapterId: "", assignment: [], "case-study": [], loading: false });
+  useEffect(() => {
+    if (!chapterId || !itemsEnabled) return undefined;
+    let alive = true;
+    setItems((s) => ({ ...s, loading: true }));
+    const get = (kind) =>
+      axios
+        .get(`${API_BASE}/${ITEM_KINDS[kind].endpoint}/chapter/${chapterId}`)
+        .then((r) => r.data?.data || [])
+        .catch(() => []);
+    Promise.all([get("assignment"), get("case-study")]).then(([a, c]) => {
+      if (alive) setItems({ chapterId, assignment: a, "case-study": c, loading: false });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [chapterId, itemsRefreshKey, itemsEnabled]);
+
+  const sections = [
+    ["topics", "Topics", topics.length],
+    ...(onOpenItem
+      ? Object.entries(ITEM_KINDS).map(([kind, k]) => [kind, k.plural, items.chapterId === chapterId ? items[kind].length : null])
+      : []),
+  ];
+  const list = section === "topics" ? [] : items.chapterId === chapterId ? items[section] : [];
 
   return (
     <div className="flex h-full flex-col">
@@ -53,12 +97,65 @@ export default function EditorTopicNavigator({
         </select>
       </div>
 
-      <div className="flex items-center justify-between px-3 pb-1 pt-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          Topics ({topics.length})
-        </span>
-      </div>
+      {sections.length > 1 ? (
+        <div className="mx-2 mt-3 grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5" role="tablist">
+          {sections.map(([id, label, count]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={section === id}
+              onClick={() => setSection(id)}
+              className={`rounded-md px-1 py-1.5 text-[11.5px] font-semibold leading-tight transition ${
+                section === id ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-blue-700"
+              }`}
+            >
+              {label}
+              {count !== null && <span className="ml-0.5 text-slate-400">({count})</span>}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="flex items-center justify-between px-3 pb-1 pt-3">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Topics ({topics.length})
+          </span>
+        </div>
+      )}
 
+      {section !== "topics" ? (
+        <ul className="mt-2 flex-1 overflow-y-auto px-2 pb-2">
+          {items.loading && <li className="px-2 py-3 text-sm text-slate-500">Loading…</li>}
+          {!items.loading && chapter && !list.length && (
+            <li className="px-2 py-3 text-sm text-slate-500">No {ITEM_KINDS[section].plural.toLowerCase()} in this chapter yet.</li>
+          )}
+          {!items.loading &&
+            list.map((it, i) => {
+              const active = currentItem?.kind === section && currentItem?.id === it._id;
+              const loading = it._id === loadingTopicId;
+              return (
+                <li key={it._id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenItem(section, chapter, it._id)}
+                    disabled={!!loadingTopicId}
+                    title={it.title}
+                    className={`mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left text-[13.5px] leading-snug transition disabled:cursor-wait ${
+                      active ? "bg-blue-600 font-semibold text-white" : "text-slate-700 hover:bg-blue-50"
+                    }`}
+                  >
+                    <span className={`mt-px w-5 shrink-0 text-right tabular-nums ${active ? "text-blue-100" : "text-slate-400"}`}>{i + 1}.</span>
+                    <span className="min-w-0 flex-1">{it.title}</span>
+                    {loading && <span className="shrink-0 text-[11px] text-slate-400">Opening…</span>}
+                  </button>
+                </li>
+              );
+            })}
+          {currentItem?.kind === section && !currentItem?.id && currentChapterId === chapterId && (
+            <li className="mb-0.5 rounded-md bg-blue-600 px-2 py-2 text-[13.5px] font-semibold text-white">＋ New {ITEM_KINDS[section].label.toLowerCase()}</li>
+          )}
+        </ul>
+      ) : (
       <ul className="flex-1 overflow-y-auto px-2 pb-2">
         {!chapters.length && <li className="px-2 py-3 text-sm text-slate-500">Loading…</li>}
         {chapter && !topics.length && <li className="px-2 py-3 text-sm text-slate-500">No topics in this chapter yet.</li>}
@@ -91,19 +188,20 @@ export default function EditorTopicNavigator({
             </li>
           );
         })}
-        {!currentTopicId && currentChapterId === chapterId && (
+        {!currentTopicId && !currentItem && currentChapterId === chapterId && (
           <li className="mb-0.5 rounded-md bg-blue-600 px-2 py-2 text-[13.5px] font-semibold text-white">＋ New topic</li>
         )}
       </ul>
+      )}
 
       {canAdd && chapter && (
         <div className="border-t border-slate-200 p-2">
           <button
             type="button"
-            onClick={() => onNewTopic(chapter)}
+            onClick={() => (section === "topics" ? onNewTopic(chapter) : onNewItem?.(section, chapter))}
             className="w-full rounded-md border border-dashed border-blue-300 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50"
           >
-            + Add topic to this chapter
+            {section === "topics" ? "+ Add topic to this chapter" : `+ Add ${ITEM_KINDS[section].label.toLowerCase()} to this chapter`}
           </button>
         </div>
       )}
