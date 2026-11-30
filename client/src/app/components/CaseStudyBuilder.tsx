@@ -49,6 +49,8 @@ interface CaseStudyBuilderProps {
   chapterName: string;
   onBack: () => void;
   editingItem?: any | null; // Add edit mode support
+  // Optional: called with the saved document instead of onBack (topic workspace keeps it open)
+  onSaved?: (saved: any) => void;
 }
 
 interface Task {
@@ -107,6 +109,7 @@ export default function CaseStudyBuilder({
   chapterName,
   onBack,
   editingItem,
+  onSaved,
 }: CaseStudyBuilderProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -640,7 +643,8 @@ export default function CaseStudyBuilder({
           `Case Study ${editingItem ? "updated" : "saved"} successfully!`
         );
         // Reset form or redirect
-        onBack();
+        if (onSaved) onSaved(response.data.data);
+        else onBack();
       } else {
         alert("Failed to save case study: " + response.data.error);
       }

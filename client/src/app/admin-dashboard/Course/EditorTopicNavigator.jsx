@@ -98,7 +98,7 @@ export default function EditorTopicNavigator({
       </div>
 
       {sections.length > 1 ? (
-        <div className="mx-2 mt-3 grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5" role="tablist">
+        <div className="mx-2 mt-3 flex flex-col gap-0.5 rounded-lg bg-slate-100 p-0.5" role="tablist" aria-orientation="vertical">
           {sections.map(([id, label, count]) => (
             <button
               key={id}
@@ -106,12 +106,16 @@ export default function EditorTopicNavigator({
               role="tab"
               aria-selected={section === id}
               onClick={() => setSection(id)}
-              className={`rounded-md px-1 py-1.5 text-[11.5px] font-semibold leading-tight transition ${
-                section === id ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-blue-700"
+              className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[13px] font-semibold transition ${
+                section === id ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:bg-white/60 hover:text-blue-700"
               }`}
             >
-              {label}
-              {count !== null && <span className="ml-0.5 text-slate-400">({count})</span>}
+              <span>{label}</span>
+              {count !== null && (
+                <span className={`rounded-full px-2 py-0.5 text-[11px] tabular-nums ${section === id ? "bg-blue-50 text-blue-700" : "bg-slate-200 text-slate-500"}`}>
+                  {count}
+                </span>
+              )}
             </button>
           ))}
         </div>

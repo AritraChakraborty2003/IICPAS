@@ -52,6 +52,8 @@ interface AssignmentBuilderProps {
   chapterName: string;
   onBack: () => void;
   editingItem?: any | null; // Add edit mode support
+  // Optional: called with the saved document instead of onBack (topic workspace keeps it open)
+  onSaved?: (saved: any) => void;
 }
 
 interface Task {
@@ -110,6 +112,7 @@ export default function AssignmentBuilder({
   chapterName,
   onBack,
   editingItem,
+  onSaved,
 }: AssignmentBuilderProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -648,7 +651,8 @@ export default function AssignmentBuilder({
             : "Assignment saved successfully!"
         );
         // Reset form or redirect
-        onBack();
+        if (onSaved) onSaved(response.data.data);
+        else onBack();
       } else {
         alert(
           `Failed to ${editingItem ? "update" : "save"} assignment: ` +
