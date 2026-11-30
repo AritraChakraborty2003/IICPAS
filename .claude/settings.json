@@ -69,7 +69,10 @@
       "Bash(npm pkg *)",
       "Bash(grep -n \"loadExistingQuiz\\\\|useEffect\\(\\(\\) => {$\" client/src/app/admin-dashboard/Course/AddOrEditTopicForm.jsx)",
       "Bash(grep -E \"^\\(tsc|esbuild|babel|next|swc\\)$\")",
-      "Bash(grep -E \"^\\(tsc|esbuild|babel\\)$\")"
+      "Bash(grep -E \"^\\(tsc|esbuild|babel\\)$\")",
+      "Bash(node --check routes/aiCourseRoutes.js)",
+      "Bash(node --check services/ai/chapterItemsService.js)",
+      "Bash(timeout 20 node -e \"import\\('./routes/aiCourseRoutes.js'\\).then\\(\\(\\)=>{console.log\\('import ok'\\);process.exit\\(0\\)}\\).catch\\(e=>{console.error\\(e.message\\);process.exit\\(1\\)}\\)\")"
     ]
   }
 }

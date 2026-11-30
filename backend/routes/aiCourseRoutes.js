@@ -44,6 +44,7 @@ import {
   MAX_BANK_TOTAL,
   MAX_SHUFFLE_COUNT,
 } from "../services/ai/mcqBankService.js";
+import { startChapterItemsJob, ITEM_MODELS, MAX_ITEMS, MAX_ITEM_QUESTIONS } from "../services/ai/chapterItemsService.js";
 
 const router = Router();
 router.use(requireAuth, requireContentAccess);
@@ -648,6 +649,49 @@ router.post("/mcq-bank/:topicId", async (req, res) => {
   } catch (err) {
     console.error("MCQ bank error:", err);
     res.status(err.status || 500).json({ message: err.status ? err.message : "Failed to start question generation" });
+  }
+});
+
+// Topic editor › AI › Assignment / Case Study: generate `count` assignments or
+// case studies from the lesson and save them to its chapter (same format as
+// the builders). Body: { chapterId, count, questionCount, instructions,
+// documentTitle, documentText, topicId? }
+router.post("/chapter-items/:kind", async (req, res) => {
+  try {
+    const kind = req.params.kind;
+    if (!ITEM_MODELS[kind]) return res.status(400).json({ message: "Unknown item type." });
+    if (!isId(req.body.chapterId)) return res.status(400).json({ message: "Save the topic in a chapter first." });
+    let lesson = lessonText(req.body.documentText);
+    let title = text(req.body.documentTitle, 300).trim();
+    if (lesson.length < 200 && isId(req.body.topicId)) {
+      const topic = await Topic.findById(req.body.topicId).select("title content draftContent");
+      lesson = lessonText(topic?.draftContent) || lessonText(topic?.content);
+      title = title || topic?.title || "";
+    }
+    if (lesson.length < 200) {
+      return res.status(400).json({ message: "Write the lesson first - assignments and case studies are generated from its content." });
+    }
+    const ctx = await loadItemContext({ ...req.body, title, existingContent: "" });
+    if (!ctx.chapter) return res.status(404).json({ message: "Chapter not found." });
+    const job = await startChapterItemsJob({
+      kind,
+      count: clampInt(req.body.count, 1, MAX_ITEMS, 1),
+      questionCount: clampInt(req.body.questionCount, 0, MAX_ITEM_QUESTIONS, 5),
+      chapterId: ctx.chapter._id,
+      ctx: {
+        courseTitle: ctx.courseTitle,
+        chapterTitle: ctx.chapterTitle,
+        level: ctx.level,
+        title,
+        instructions: text(req.body.instructions, 2000),
+      },
+      lessonText: lesson,
+      userId: req.user?._id,
+    });
+    respondWithJob(res, job);
+  } catch (err) {
+    console.error("Chapter items error:", err);
+    res.status(err.status || 500).json({ message: err.status ? err.message : "Failed to start generation" });
   }
 });
 

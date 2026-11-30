@@ -437,3 +437,56 @@ ${x.lessonText}
 
 ${JSON_RULES} Use exactly this shape:
 { "questions": [ { "question": string, "options": [string, string, string, string], "answer": number (0-based index of the correct option), "explanation": string } ] }`;
+
+// ---------------------------------------------------------------------------
+// Assignments / case studies generated from a lesson and saved to its chapter
+// (topic editor › AI › Assignment / Case Study). Step 1 plans distinct titles,
+// step 2 writes each one as JSON in the Assignment / CaseStudy record format.
+// ---------------------------------------------------------------------------
+const ITEM_LABEL = { assignment: "assignment", "case-study": "case study" };
+
+const lessonBlock = (x) => `Course: ${x.courseTitle || "(not specified)"}
+${x.chapterTitle ? `Chapter: ${x.chapterTitle}` : ""}
+Lesson: ${x.title || ""}
+Learning level: ${x.level || "Beginner"}
+
+Lesson text:
+"""
+${x.lessonText}
+"""`;
+
+const JURISDICTION_RULE = `Use the country, laws, authorities and currency of this course and lesson (for example a UAE VAT course uses UAE law, the FTA and AED). Base rates, thresholds, dates and rules strictly on the lesson text; do not invent figures that are not in the lesson.`;
+
+export const buildChapterItemsPlanPrompt = (kind, x) => `You are an experienced faculty member at IICPA Institute planning ${x.count} ${ITEM_LABEL[kind]}${x.count === 1 ? "" : "s"} for the lesson below.
+
+${lessonBlock(x)}
+${x.existingTitles?.length ? `\n${ITEM_LABEL[kind]}s that already exist in this chapter - do NOT repeat or rephrase them:\n${list(x.existingTitles)}\n` : ""}
+${x.instructions ? `Instructions from the admin (follow closely):\n${x.instructions}\n` : ""}
+Plan exactly ${x.count} ${ITEM_LABEL[kind]}${x.count === 1 ? "" : "s"}. Each must practise a different part or skill of the lesson, with a different realistic business setting; vary the difficulty.
+${JURISDICTION_RULE}
+
+${JSON_RULES} Use exactly this shape:
+{ "items": [ { "title": string (at most 90 characters), "focus": string (one sentence: what it covers and the business scenario) } ] }`;
+
+export const buildChapterItemPrompt = (kind, x) => `You are an expert faculty member and instructional designer at IICPA Institute.
+
+Write the complete ${ITEM_LABEL[kind]} titled "${x.title}".
+Focus: ${x.focus || "the key practical skills of the lesson"}
+
+${lessonBlock(x)}
+${x.instructions ? `\nInstructions from the admin (follow closely):\n${x.instructions}\n` : ""}
+The "html" field holds the full ${ITEM_LABEL[kind]} written as described here:
+${CONTENT_KINDS[kind].sections}
+Where these sections mention India, Indian businesses or INR, follow the course instead when it is about another country.
+${JURISDICTION_RULE}
+
+HTML rules for "html": use only <h2>, <h3>, <p>, <ul>, <ol>, <li>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <strong>, <em> and <blockquote>; no inline styles; do not repeat the title as a heading at the top.
+
+${JSON_RULES} Escape double quotes inside strings. Use exactly this shape:
+{
+  "title": string,
+  "description": string (2-3 plain sentences for the ${ITEM_LABEL[kind]} list; no HTML),
+  "html": string,
+  "tasks": [ { "taskName": string (at most 80 characters), "instructions": string (1-3 sentences: what to do and what to submit) } ] (3-5 tasks),
+  "questions": [ { "question": string, "options": [string, string, string, string], "answer": number (0-based index of the correct option), "explanation": string } ] (exactly ${x.questionCount} multiple-choice questions${x.questionCount ? " that check understanding of this " + ITEM_LABEL[kind] : "; use an empty array"})
+}`;
