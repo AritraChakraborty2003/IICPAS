@@ -261,6 +261,17 @@ export default function AddOrEditTopicForm({
   );
   const [quizFile, setQuizFile] = useState(null);
   const [quizData, setQuizData] = useState(null);
+  // The editor's MCQ Bank saves questions straight to this topic's quiz. Reload
+  // them here, otherwise Publish would post the older list and overwrite the bank.
+  const handleQuestionBankSaved = async () => {
+    if (!topic?._id) return;
+    try {
+      const { data } = await axios.get(`${API_BASE}/quizzes/topic/${topic._id}`);
+      if (data?.success && Array.isArray(data.quiz?.questions)) setQuizData(data.quiz.questions);
+    } catch (err) {
+      console.error("Error reloading quiz after MCQ bank generation:", err);
+    }
+  };
   const [videoLinks, setVideoLinks] = useState([]);
   const [imageLinks, setImageLinks] = useState([]);
   const [simulationLinkUrl, setSimulationLinkUrl] = useState("");
@@ -3765,11 +3776,13 @@ export default function AddOrEditTopicForm({
               onBlur={(newContent) => setContent(newContent)}
               onReady={handleEditorReady}
               onAiResult={handleAiResult}
+              onQuestionBankSaved={handleQuestionBankSaved}
               minHeight={520}
               docKey={`topic-${topic?._id || `new-${chapterId}`}`}
               aiContext={{
                 kind: "topic",
                 title,
+                topicId: topic?._id,
                 chapterId,
                 chapterTitle: chapterName,
                 courseId,
