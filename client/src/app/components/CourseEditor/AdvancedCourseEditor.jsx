@@ -16,7 +16,8 @@
  *  tabs                                    subset of tab ids (default: all six)
  *  minHeight, placeholder, previewTitle, previewMeta, sidebar (left panel node)
  */
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Swal from "sweetalert2";
 import { MdUndo, MdRedo, MdVisibility, MdFullscreen, MdFullscreenExit, MdMenu, MdMenuOpen } from "react-icons/md";
@@ -28,6 +29,7 @@ import InteractiveToolbar from "./toolbars/InteractiveToolbar";
 import AiToolbar from "./toolbars/AiToolbar";
 import ReviewToolbar from "./toolbars/ReviewToolbar";
 import { RIBBON_HEIGHT } from "./RibbonUI";
+import { RibbonSlotContext } from "./ribbonSlot";
 import {
   BlockFormDialog,
   TableDialog,
@@ -159,6 +161,21 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
   const [history, setHistory] = useState([]);
   const [notes, setNotes] = useState([]);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  // Inside a RibbonSlotContext page the ribbon is shown at the top of the screen
+  const slot = useContext(RibbonSlotContext);
+  const slotRef = useRef(slot);
+  slotRef.current = slot;
+  const editorIdRef = useRef(`ce-${Math.random().toString(36).slice(2, 10)}`);
+  const slotRegister = slot?.register;
+  const slotRelease = slot?.release;
+  useEffect(() => {
+    if (!slotRegister) return undefined;
+    const id = editorIdRef.current;
+    slotRegister(id);
+    return () => slotRelease?.(id);
+  }, [slotRegister, slotRelease]);
+  const inSlot = !!(slot?.el && slot.owner === editorIdRef.current);
 
   const root = () => joditRef.current?.editor || null;
   const html = () => joditRef.current?.value || "";
@@ -324,11 +341,17 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
       el.addEventListener("keyup", saveRange);
       el.addEventListener("dblclick", onDblClick);
       el.addEventListener("click", onClick);
+      // The editor being worked on owns the top-of-screen ribbon
+      const onFocusClaim = () => slotRef.current?.claim?.(editorIdRef.current);
+      el.addEventListener("focus", onFocusClaim);
+      el.addEventListener("mousedown", onFocusClaim);
       j.e.on("beforeDestruct", () => {
         el.removeEventListener("mouseup", onMouseUp);
         el.removeEventListener("keyup", saveRange);
         el.removeEventListener("dblclick", onDblClick);
         el.removeEventListener("click", onClick);
+        el.removeEventListener("focus", onFocusClaim);
+        el.removeEventListener("mousedown", onFocusClaim);
       });
       readDocSettings();
       propsRef.current.onReady?.(j);
@@ -1173,25 +1196,18 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
   const close = () => setDialog(null);
   const Toolbar = { home: HomeToolbar, insert: InsertToolbar, design: DesignToolbar, interactive: InteractiveToolbar, ai: AiToolbar, review: ReviewToolbar }[tab];
   const read = d.name === "review" ? readability(html()) : null;
-
-  return (
-    <div
-      className={`ce-editor flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white ${
-        fullscreen ? "fixed inset-0 z-[1040] rounded-none" : ""
-      } ${className}`}
-    >
-      {/* Ribbon */}
+  const ribbon = (
       <div className="sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-2">
-          {fullscreen && navigator && (
+          {((fullscreen && navigator) || (inSlot && slot.onToggleNav)) && (
             <button
               type="button"
-              title={navOpen ? "Hide topics panel" : "Show topics panel"}
+              title={(inSlot ? slot.navOpen : navOpen) ? "Hide topics panel" : "Show topics panel"}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setNavOpen((o) => !o)}
-              className={`shrink-0 rounded p-1.5 text-xl hover:bg-slate-200 ${navOpen ? "text-blue-600" : "text-slate-600"}`}
+              onClick={() => (inSlot ? slot.onToggleNav() : setNavOpen((o) => !o))}
+              className={`shrink-0 rounded p-1.5 text-xl hover:bg-slate-200 ${(inSlot ? slot.navOpen : navOpen) ? "text-blue-600" : "text-slate-600"}`}
             >
-              {navOpen ? <MdMenuOpen /> : <MdMenu />}
+              {(inSlot ? slot.navOpen : navOpen) ? <MdMenuOpen /> : <MdMenu />}
             </button>
           )}
           <div className="flex flex-1 overflow-x-auto" role="tablist">
@@ -1220,8 +1236,14 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
             <button type="button" title="Undo (Ctrl+Z)" onMouseDown={(e) => e.preventDefault()} onClick={() => api.exec("undo")} className="rounded p-1.5 text-lg text-slate-600 hover:bg-slate-200"><MdUndo /></button>
             <button type="button" title="Redo (Ctrl+Y)" onMouseDown={(e) => e.preventDefault()} onClick={() => api.exec("redo")} className="rounded p-1.5 text-lg text-slate-600 hover:bg-slate-200"><MdRedo /></button>
             <button type="button" title="Student view preview" onMouseDown={(e) => e.preventDefault()} onClick={api.preview} className="rounded p-1.5 text-lg text-slate-600 hover:bg-slate-200"><MdVisibility /></button>
-            <button type="button" title={fullscreen ? "Exit full screen" : "Full screen"} onMouseDown={(e) => e.preventDefault()} onClick={() => setFullscreen((f) => !f)} className="rounded p-1.5 text-lg text-slate-600 hover:bg-slate-200">
-              {fullscreen ? <MdFullscreenExit /> : <MdFullscreen />}
+            <button
+              type="button"
+              title={fullscreen || inSlot ? "Exit full screen" : "Full screen"}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => (inSlot ? slot.onExitFullscreen?.() : setFullscreen((f) => !f))}
+              className="rounded p-1.5 text-lg text-slate-600 hover:bg-slate-200"
+            >
+              {fullscreen || inSlot ? <MdFullscreenExit /> : <MdFullscreen />}
             </button>
           </div>
         </div>
@@ -1230,6 +1252,16 @@ const AdvancedCourseEditor = forwardRef(function AdvancedCourseEditor(
           <div className={`flex ${RIBBON_HEIGHT} w-max min-w-full items-stretch py-1`}>{Toolbar && <Toolbar api={api} />}</div>
         </div>
       </div>
+  );
+
+  return (
+    <div
+      className={`ce-editor flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white ${
+        fullscreen ? "fixed inset-0 z-[1040] rounded-none" : ""
+      } ${className}`}
+    >
+      {/* Ribbon (at the top of the screen when a ribbon slot page hosts this editor) */}
+      {inSlot ? createPortal(ribbon, slot.el) : slot ? null : ribbon}
 
       {/* Canvas */}
       <div className={`flex min-h-0 flex-1 ${fullscreen ? "overflow-hidden" : ""}`}>

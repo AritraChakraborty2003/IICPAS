@@ -3795,6 +3795,7 @@ export default function AddOrEditTopicForm({
               fullscreen={editorFullscreen}
               onFullscreenChange={onEditorFullscreenChange}
               fullscreenActions={
+                <>
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
@@ -3805,6 +3806,17 @@ export default function AddOrEditTopicForm({
                 >
                   {saving ? "Saving…" : "Save Draft"}
                 </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSubmit({ preventDefault() {} })}
+                  disabled={saving}
+                  title="Publish - the content becomes visible to students"
+                  className="mr-1 whitespace-nowrap rounded-md bg-emerald-600 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {saving ? "Publishing…" : "Publish"}
+                </button>
+                </>
               }
             />
           </Box>
