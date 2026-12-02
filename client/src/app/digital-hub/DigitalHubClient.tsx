@@ -817,6 +817,19 @@ interface SimulationGroupLink {
   slots: TopicSimulationLink[];
 }
 
+// One sidebar "Simulations" entry, flattened out of a case study / assignment
+type ChapterSimulationEntry = {
+  key: string;
+  sourceKind: "caseStudy" | "assignment";
+  sourceId: string;
+  sourceTitle: string;
+  title?: string;
+} & (
+  | { kind: "experiment"; simulation: Simulation }
+  | { kind: "link"; link: TopicSimulationLink }
+  | { kind: "group"; group: SimulationGroupLink; groupIndex: number }
+);
+
 // Portal simulation linked from a case study / assignment "Topic Simulations"
 // tab. Shows the admin-configured credentials banner (per-insert override via
 // ?simCfg=<id> first, slug config second) above an open-in-new-tab card.
@@ -1411,6 +1424,66 @@ export default function DigitalHubClient({
   );
   const [selectedAssignment, setSelectedAssignment] =
     useState<Assignment | null>(null);
+  const [selectedSimulationKey, setSelectedSimulationKey] = useState<
+    string | null
+  >(null);
+
+  // Every simulation attached to this chapter's case studies and assignments,
+  // flattened so the sidebar can list and open each one on its own.
+  const chapterSimulations = useMemo<ChapterSimulationEntry[]>(() => {
+    const entries: ChapterSimulationEntry[] = [];
+    const collect = (
+      sourceKind: "caseStudy" | "assignment",
+      source: CaseStudy | Assignment,
+    ) => {
+      const base = {
+        sourceKind,
+        sourceId: source._id,
+        sourceTitle: source.title,
+      };
+      (source.simulations || []).forEach((simulation, index) => {
+        entries.push({
+          ...base,
+          key: `${source._id}:exp:${simulation._id || index}`,
+          kind: "experiment",
+          title: simulation.title,
+          simulation,
+        });
+      });
+      (source.topicSimulations || []).forEach((link, index) => {
+        if (!link?.url) return;
+        entries.push({
+          ...base,
+          key: `${source._id}:link:${index}`,
+          kind: "link",
+          title: link.title,
+          link,
+        });
+      });
+      (source.simulationGroups || []).forEach((group, index) => {
+        if (!group?.slots?.length) return;
+        entries.push({
+          ...base,
+          key: `${source._id}:group:${index}`,
+          kind: "group",
+          title: group.name,
+          group,
+          groupIndex: index,
+        });
+      });
+    };
+    caseStudies.forEach((caseStudy) => collect("caseStudy", caseStudy));
+    assignments.forEach((assignment) => collect("assignment", assignment));
+    return entries;
+  }, [caseStudies, assignments]);
+
+  const selectedSimulation = useMemo(
+    () =>
+      chapterSimulations.find(
+        (entry) => entry.key === selectedSimulationKey,
+      ) || null,
+    [chapterSimulations, selectedSimulationKey],
+  );
 
   // Quiz state
   const [quizLoading, setQuizLoading] = useState(false);
@@ -2164,6 +2237,7 @@ export default function DigitalHubClient({
       setIsIntroVideoModalOpen(false);
       setSelectedCaseStudy(null);
       setSelectedAssignment(null);
+      setSelectedSimulationKey(null);
       if (selectedChapter?._id) {
         storeLastSelection(selectedChapter._id, topic._id);
       }
