@@ -2376,6 +2376,7 @@ export default function DigitalHubClient({
     setSelectedCaseStudy(caseStudy);
     setSelectedTopic(null);
     setSelectedAssignment(null);
+    setSelectedSimulationKey(null);
     setTopicContent("");
   };
 
@@ -2386,7 +2387,19 @@ export default function DigitalHubClient({
     setSelectedAssignment(assignment);
     setSelectedTopic(null);
     setSelectedCaseStudy(null);
+    setSelectedSimulationKey(null);
     setTopicContent("");
+  };
+
+  // Handle a sidebar simulation: opens just that simulation on its own
+  const handleSimulationSelect = (entry: ChapterSimulationEntry) => {
+    setIsIntroVideoModalOpen(false);
+    setSelectedSimulationKey(entry.key);
+    setSelectedTopic(null);
+    setSelectedCaseStudy(null);
+    setSelectedAssignment(null);
+    setTopicContent("");
+    scrollContentToTop();
   };
 
   const fetchStudentCoins = useCallback(
@@ -2604,6 +2617,7 @@ export default function DigitalHubClient({
       setTopics(availableTopics);
       setSelectedCaseStudy(null);
       setSelectedAssignment(null);
+      setSelectedSimulationKey(null);
 
       if (isChapterHardLocked) {
         if (navigationMode !== "none") {
@@ -4657,17 +4671,17 @@ export default function DigitalHubClient({
                   )}
 
                   {/* Simulations Section */}
-                  {caseStudies.length > 0 && (
+                  {chapterSimulations.length > 0 && (
                     <>
                       <h3 className="text-sm font-semibold text-slate-500 mb-2 mt-4">
                         Simulations
                       </h3>
-                      {caseStudies.map((caseStudy: CaseStudy, index) => {
+                      {chapterSimulations.map((entry, index) => {
                         const isLocked =
                           !digitalHubAccessOverride && !allTopicsCompleted;
                         return (
                           <button
-                            key={caseStudy._id}
+                            key={entry.key}
                             onClick={() => {
                               if (isLocked) {
                                 setToastMessage(
@@ -4678,12 +4692,13 @@ export default function DigitalHubClient({
                                 return;
                               }
                               closeSidebarIfMobile();
-                              handleCaseStudySelect(caseStudy);
+                              handleSimulationSelect(entry);
                             }}
+                            title={entry.title || `Simulation ${index + 1}`}
                             className={`w-full text-left p-3 rounded-xl transition-colors border ${
                               isLocked
                                 ? "opacity-60 cursor-not-allowed bg-slate-50 border-stone-100"
-                                : selectedCaseStudy?._id === caseStudy._id
+                                : selectedSimulationKey === entry.key
                                   ? "bg-purple-50 border-purple-300"
                                   : "hover:bg-purple-50 hover:text-slate-900 border-stone-200"
                             } ${
@@ -4703,7 +4718,8 @@ export default function DigitalHubClient({
                                 )}
                               </div>
                               <span className="font-medium line-clamp-2">
-                                Simulation {index + 1}
+                                {entry.title?.trim() ||
+                                  `Simulation ${index + 1}`}
                               </span>
                             </div>
                           </button>
@@ -5367,6 +5383,61 @@ export default function DigitalHubClient({
                         </button>
                       </div>
                     ) : null}
+                  </div>
+                </>
+              ) : selectedSimulation ? (
+                <>
+                  <h1 className="text-4xl font-bold text-purple-700 mb-2">
+                    {selectedSimulation.title?.trim() ||
+                      `Simulation ${
+                        chapterSimulations.indexOf(selectedSimulation) + 1
+                      }`}
+                  </h1>
+                  <p className="mb-8 text-sm text-slate-500">
+                    From{" "}
+                    {selectedSimulation.sourceKind === "caseStudy"
+                      ? "case study"
+                      : "assignment"}
+                    : {selectedSimulation.sourceTitle}
+                  </p>
+                  <div className="text-lg leading-relaxed bg-white border border-stone-200 rounded-2xl p-8 shadow-sm text-slate-900">
+                    {selectedSimulation.kind === "experiment" ? (
+                      <>
+                        {selectedSimulation.simulation.description && (
+                          <p className="text-slate-700 mb-4">
+                            {selectedSimulation.simulation.description}
+                          </p>
+                        )}
+                        <AccountingExperimentCard
+                          experimentNumber={
+                            chapterSimulations.indexOf(selectedSimulation) + 1
+                          }
+                          statement={
+                            selectedSimulation.simulation.statement ||
+                            selectedSimulation.simulation.description ||
+                            ""
+                          }
+                          correctEntries={
+                            selectedSimulation.simulation.correctEntries || []
+                          }
+                          onComplete={() => {}}
+                        />
+                      </>
+                    ) : selectedSimulation.kind === "link" ? (
+                      <TopicSimulationCard
+                        url={selectedSimulation.link.url}
+                        title={selectedSimulation.link.title}
+                        imageUrl={selectedSimulation.link.imageUrl}
+                      />
+                    ) : (
+                      <GroupSimulationCard
+                        href={`/simulations/group/${selectedSimulation.sourceId}/${selectedSimulation.groupIndex}`}
+                        previewHref={`/simulations/group-preview/${selectedSimulation.sourceId}/${selectedSimulation.groupIndex}`}
+                        slots={selectedSimulation.group.slots}
+                        bgImageUrl={selectedSimulation.group.bgImageUrl}
+                        onOpen={(href) => router.push(href)}
+                      />
+                    )}
                   </div>
                 </>
               ) : selectedCaseStudy ? (
