@@ -73,7 +73,8 @@
       "Bash(node --check routes/aiCourseRoutes.js)",
       "Bash(node --check services/ai/chapterItemsService.js)",
       "Bash(timeout 20 node -e \"import\\('./routes/aiCourseRoutes.js'\\).then\\(\\(\\)=>{console.log\\('import ok'\\);process.exit\\(0\\)}\\).catch\\(e=>{console.error\\(e.message\\);process.exit\\(1\\)}\\)\")",
-      "Bash(grep -n \"  onEditorFullscreenChange,$\" ../../admin-dashboard/Course/AddOrEditTopicForm.jsx)"
+      "Bash(grep -n \"  onEditorFullscreenChange,$\" ../../admin-dashboard/Course/AddOrEditTopicForm.jsx)",
+      "Bash(git -C .. status --short)"
     ]
   }
 }
