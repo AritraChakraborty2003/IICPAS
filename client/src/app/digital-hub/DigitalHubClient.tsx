@@ -4701,7 +4701,6 @@ export default function DigitalHubClient({
                         Assignments
                       </h3>
                       {assignments
-                        .slice(0, 2)
                         .map((assignment: Assignment, index) => {
                           const isLocked =
                             !digitalHubAccessOverride && !allTopicsCompleted;
@@ -6345,16 +6344,7 @@ export default function DigitalHubClient({
                           ),
                         )}
                       </div>
-                    ) : (
-                      <div className="bg-white border border-gray-200 rounded-lg p-6">
-                        <h4 className="text-lg font-semibold text-emerald-800 mb-6">
-                          Assessment Questions
-                        </h4>
-                        <div className="text-center py-8 text-gray-500">
-                          <p>No question sets available for this assignment.</p>
-                        </div>
-                      </div>
-                    )}
+                    ) : null}
                   </div>
                 </>
               ) : selectedChapter ? (
