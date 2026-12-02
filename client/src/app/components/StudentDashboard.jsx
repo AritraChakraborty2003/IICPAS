@@ -30,7 +30,7 @@ import toast from "react-hot-toast";
 import CertificatesTab from "../components/CertificateTab";
 import CoursesTab from "../components/CourseTab";
 import BuyCoursesTab from "../components/BuyCoursesTab";
-import RevisionTab from "./RevisionTab.tsx";
+import AssessmentTab from "./AssessmentTab.tsx";
 import TicketTab from "../components/TicketTab";
 import NewsTab from "./NewsTab";
 import LiveClassTab from "../components/LiveClassTab";
@@ -305,7 +305,7 @@ function StudentDashboardContent() {
       case "courses":
         return <CoursesTab />;
       case "revision":
-        return <RevisionTab />;
+        return <AssessmentTab />;
       case "live":
         return <LiveClassTab />;
       case "live-class":
