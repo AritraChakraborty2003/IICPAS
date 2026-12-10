@@ -37,6 +37,9 @@ import {
   getBankSummary,
   saveShuffleCount,
   getBankQuestions,
+  addBankQuestions,
+  startFinalAssessmentBankJob,
+  saveFinalSettings,
   normalizeEditedQuestion,
   updateBankQuestion,
   deleteBankQuestions,
@@ -608,6 +611,29 @@ router.put("/mcq-bank/:topicId/questions/:questionId", async (req, res) => {
   }
 });
 
+// Add questions typed or pasted by the admin (no AI): body { questions: [{question, options, answer, explanation}] }
+router.post("/mcq-bank/:topicId/questions", async (req, res) => {
+  try {
+    const topic = await loadTopic(req.params.topicId, res);
+    if (!topic) return;
+    const list = Array.isArray(req.body.questions) ? req.body.questions.slice(0, MAX_BANK_TOTAL) : [];
+    if (!list.length) return res.status(400).json({ message: "No questions to add." });
+    const valid = [];
+    const errors = [];
+    list.forEach((body, index) => {
+      const { question, error } = normalizeEditedQuestion(body);
+      if (error) errors.push({ index, message: error });
+      else valid.push(question);
+    });
+    if (!valid.length) return res.status(400).json({ message: "None of the questions could be added.", errors });
+    const result = await addBankQuestions(topic._id, valid);
+    res.json({ success: true, ...result, errors, bank: await getBankSummary(topic._id) });
+  } catch (err) {
+    console.error("MCQ bank add error:", err);
+    res.status(500).json({ message: "Failed to add the questions" });
+  }
+});
+
 // Delete one or more questions: body { ids: [...] }
 router.post("/mcq-bank/:topicId/questions/delete", async (req, res) => {
   try {
@@ -621,6 +647,161 @@ router.post("/mcq-bank/:topicId/questions/delete", async (req, res) => {
   } catch (err) {
     console.error("MCQ bank delete error:", err);
     res.status(500).json({ message: "Failed to delete the questions" });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// FINAL ASSESSMENT bank: ONE per course, for the WHOLE course. It is not a
+// chapter or topic (students see only the Final Assessment button). Questions
+// are generated ONCE from every chapter's lessons, spread across all chapters,
+// and each student's exam draws its own random 30 from the saved bank, so
+// Claude is never called while students take the exam.
+// ---------------------------------------------------------------------------
+const FINAL_CHAPTER_RE = /final\s*assessment/i;
+const loadBankCourse = async (courseId, res) => {
+  if (!isId(courseId)) {
+    res.status(400).json({ message: "Invalid course id" });
+    return null;
+  }
+  const course = await Course.findById(courseId).select("title chapters").lean();
+  if (!course) res.status(404).json({ message: "Course not found" });
+  return course;
+};
+
+// Lesson text of every chapter, in course order (published lesson first, else the draft)
+const courseChapterTexts = async (course) => {
+  const chapters = await Chapter.find({ _id: { $in: course.chapters || [] } })
+    .select("title topics")
+    .populate("topics", "title content draftContent")
+    .lean();
+  const order = new Map((course.chapters || []).map((id, i) => [String(id), i]));
+  return chapters
+    .filter((c) => !FINAL_CHAPTER_RE.test(c.title || ""))
+    .sort((x, y) => (order.get(String(x._id)) ?? 0) - (order.get(String(y._id)) ?? 0))
+    .map((c) => ({
+      chapterId: String(c._id),
+      title: c.title,
+      text: (c.topics || [])
+        .map((t) => {
+          const body = lessonText(t.content) || lessonText(t.draftContent);
+          return body ? `${t.title}\n${body}` : "";
+        })
+        .filter(Boolean)
+        .join("\n\n"),
+    }));
+};
+
+router.get("/final-bank/:courseId", async (req, res) => {
+  try {
+    const course = await loadBankCourse(req.params.courseId, res);
+    if (!course) return;
+    const bank = await getBankSummary(course._id, "course");
+    bank.courseTitle = course.title;
+    bank.chapters = (await courseChapterTexts(course)).map((c) => ({ _id: c.chapterId, title: c.title, ready: c.text.length >= 200 }));
+    if (req.query.questions) bank.questions = await getBankQuestions(course._id, "course");
+    res.json({ success: true, bank });
+  } catch (err) {
+    console.error("Final Assessment bank error:", err);
+    res.status(500).json({ message: "Failed to load the Final Assessment bank" });
+  }
+});
+
+// Exam settings: questions per exam and time in minutes (no AI)
+router.put("/final-bank/:courseId/settings", async (req, res) => {
+  try {
+    const course = await loadBankCourse(req.params.courseId, res);
+    if (!course) return;
+    const questionsPerExam = Number(req.body.questionsPerExam);
+    const durationMinutes = Number(req.body.durationMinutes);
+    if (!Number.isInteger(questionsPerExam) || questionsPerExam < 5 || questionsPerExam > 100) {
+      return res.status(400).json({ message: "Questions per exam must be a whole number from 5 to 100." });
+    }
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 300) {
+      return res.status(400).json({ message: "Exam time must be a whole number of minutes from 5 to 300." });
+    }
+    await saveFinalSettings(course._id, { questionsPerExam, durationMinutes });
+    res.json({ success: true, bank: await getBankSummary(course._id, "course") });
+  } catch (err) {
+    console.error("Final Assessment settings error:", err);
+    res.status(500).json({ message: "Failed to save the exam settings" });
+  }
+});
+
+router.put("/final-bank/:courseId/questions/:questionId", async (req, res) => {
+  try {
+    const course = await loadBankCourse(req.params.courseId, res);
+    if (!course) return;
+    if (!isId(req.params.questionId)) return res.status(400).json({ message: "Invalid question id" });
+    const { question, error } = normalizeEditedQuestion(req.body);
+    if (error) return res.status(400).json({ message: error });
+    const bank = await updateBankQuestion(course._id, req.params.questionId, question, "course");
+    if (!bank) return res.status(404).json({ message: "Question not found - it may have been deleted." });
+    const saved = bank.questions.id(req.params.questionId);
+    res.json({ success: true, question: { _id: String(saved._id), question: saved.question, options: saved.options, answer: saved.answer, explanation: saved.explanation || "" } });
+  } catch (err) {
+    console.error("Final Assessment bank edit error:", err);
+    res.status(500).json({ message: "Failed to save the question" });
+  }
+});
+
+router.post("/final-bank/:courseId/questions", async (req, res) => {
+  try {
+    const course = await loadBankCourse(req.params.courseId, res);
+    if (!course) return;
+    const list = Array.isArray(req.body.questions) ? req.body.questions.slice(0, MAX_BANK_TOTAL) : [];
+    if (!list.length) return res.status(400).json({ message: "No questions to add." });
+    const valid = [];
+    const errors = [];
+    list.forEach((body, index) => {
+      const { question, error } = normalizeEditedQuestion(body);
+      if (error) errors.push({ index, message: error });
+      else valid.push(question);
+    });
+    if (!valid.length) return res.status(400).json({ message: "None of the questions could be added.", errors });
+    const result = await addBankQuestions(course._id, valid, "course");
+    res.json({ success: true, ...result, errors, bank: await getBankSummary(course._id, "course") });
+  } catch (err) {
+    console.error("Final Assessment bank add error:", err);
+    res.status(500).json({ message: "Failed to add the questions" });
+  }
+});
+
+router.post("/final-bank/:courseId/questions/delete", async (req, res) => {
+  try {
+    const course = await loadBankCourse(req.params.courseId, res);
+    if (!course) return;
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(String).filter(isId).slice(0, 1000);
+    if (!ids.length) return res.status(400).json({ message: "No questions selected." });
+    const bank = await deleteBankQuestions(course._id, ids, "course");
+    if (!bank) return res.status(404).json({ message: "This course has no Final Assessment bank yet." });
+    res.json({ success: true, bank: await getBankSummary(course._id, "course") });
+  } catch (err) {
+    console.error("Final Assessment bank delete error:", err);
+    res.status(500).json({ message: "Failed to delete the questions" });
+  }
+});
+
+// Generate the whole-course bank with AI (runs ONCE; students never trigger AI)
+router.post("/final-bank/:courseId", async (req, res) => {
+  try {
+    const course = await loadBankCourse(req.params.courseId, res);
+    if (!course) return;
+    // Chosen chapters only; an empty list means all chapters
+    const wanted = new Set((Array.isArray(req.body.chapterIds) ? req.body.chapterIds : []).map(String));
+    const chapters = (await courseChapterTexts(course)).filter((c) => !wanted.size || wanted.has(c.chapterId));
+    if (!chapters.length) return res.status(400).json({ message: "Choose at least one chapter." });
+    const job = await startFinalAssessmentBankJob({
+      courseId: course._id,
+      courseTitle: course.title,
+      chapters,
+      total: clampInt(req.body.total, 30, MAX_BANK_TOTAL, 300),
+      mode: req.body.mode === "replace" ? "replace" : "add",
+      userId: req.user?._id,
+    });
+    respondWithJob(res, job);
+  } catch (err) {
+    console.error("Final Assessment bank generate error:", err);
+    res.status(err.status || 500).json({ message: err.status ? err.message : "Failed to start question generation" });
   }
 });
 

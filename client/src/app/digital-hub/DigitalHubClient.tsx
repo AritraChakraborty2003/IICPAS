@@ -14,6 +14,7 @@ import TopicLessonsDisplay from "../components/TopicLessonsDisplay";
 import { useAuthHeartbeat } from "../../lib/useAuthHeartbeat";
 import { useStudentAutoLogout } from "../../hooks/useStudentAutoLogout";
 import { getApiBase } from "@/lib/apiBase";
+import FinalAssessmentButton from "@/components/final-assessment/FinalAssessmentButton";
 import {
   DEFAULT_CONTENT_FONT_FAMILY,
   normalizeDigitalHubContentHtml,
@@ -2766,6 +2767,13 @@ export default function DigitalHubClient({
           response.data,
           courseChapters,
         );
+        if (itemType === "topic") {
+          window.dispatchEvent(
+            new CustomEvent("iicpa:progress-updated", {
+              detail: { courseId: resolvedCourseId },
+            }),
+          );
+        }
         const refreshedChapter = mergedChapters.find(
           (chapter) => String(chapter._id) === String(selectedChapter._id),
         );
@@ -3143,9 +3151,12 @@ export default function DigitalHubClient({
           return;
         }
 
-        const rawChapters = limitDemo
-          ? chaptersResponse.data.chapters.slice(0, 1)
-          : chaptersResponse.data.chapters;
+        // The Final Assessment is a button (it opens /assessment/<course>),
+        // never a chapter: hide any chapter named "Final Assessment"
+        const studyChapters = (chaptersResponse.data.chapters || []).filter(
+          (ch: { title?: string }) => !/final\s*assessment/i.test(String(ch?.title || "")),
+        );
+        const rawChapters = limitDemo ? studyChapters.slice(0, 1) : studyChapters;
         const mergedChapters =
           !isDemo && progressResponse?.data
             ? applyProgressSummary(progressResponse.data, rawChapters)
@@ -4412,6 +4423,8 @@ export default function DigitalHubClient({
               )}
             </div>
 
+            <FinalAssessmentButton courseId={resolvedCourseId} variant="topbar" />
+
             <button
               type="button"
               onClick={openTour}
@@ -4846,6 +4859,8 @@ export default function DigitalHubClient({
                         })}
                     </>
                   )}
+
+                  <FinalAssessmentButton courseId={resolvedCourseId} variant="sidebar" />
 
                   {topics.length === 0 &&
                     caseStudies.length === 0 &&

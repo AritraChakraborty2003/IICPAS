@@ -26,6 +26,8 @@ import withReactContent from "sweetalert2-react-content";
 import { useAuth } from "@/contexts/AuthContext";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import AiCourseStructureModal from "./AiCourseStructureModal";
+import QuizIcon from "@mui/icons-material/Quiz";
+import QuestionBankDialog from "../../components/CourseEditor/QuestionBankDialog";
 
 import {
   DndContext,
@@ -119,6 +121,7 @@ const ChapterList = forwardRef(
     const [newTitle, setNewTitle] = useState("");
     const [saving, setSaving] = useState(false);
     const [aiOpen, setAiOpen] = useState(false);
+    const [finalBankOpen, setFinalBankOpen] = useState(false); // whole-course Final Assessment MCQ bank
     const { hasPermission } = useAuth();
 
     const sensors = useSensors(
@@ -262,6 +265,25 @@ const ChapterList = forwardRef(
                 AI Chapter Generator
               </Button>
             )}
+            {hasPermission("course", "add") && (
+              <Button
+                variant="contained"
+                startIcon={<QuizIcon />}
+                title="One MCQ bank for the whole course (300-500 questions). Each student's Final Assessment gets 30 random questions from it."
+                sx={{
+                  background: "linear-gradient(120deg, #059669, #16a34a)",
+                  textTransform: "none",
+                  fontWeight: 600,
+                  fontSize: 14,
+                  px: 3,
+                  py: 1.2,
+                  borderRadius: 1.5,
+                }}
+                onClick={() => setFinalBankOpen(true)}
+              >
+                Final Assessment MCQ Bank
+              </Button>
+            )}
             {chapters.length > 0 && (
               <Button
                 variant="outlined"
@@ -380,6 +402,10 @@ const ChapterList = forwardRef(
           existingChapterTitles={chapters.map((c) => c.title)}
           onSaved={fetchChapters}
         />
+
+        {finalBankOpen && (
+          <QuestionBankDialog open courseId={courseId} courseName={courseName} onClose={() => setFinalBankOpen(false)} />
+        )}
       </Box>
     );
   }

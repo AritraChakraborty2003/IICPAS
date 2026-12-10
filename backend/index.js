@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import { createRequire } from "module";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import "dotenv/config";
@@ -115,6 +116,7 @@ import batchManagerRoutes from "./routes/batchManagerRoutes.js";
 connectDB();
 
 const app = express();
+const require = createRequire(import.meta.url);
 
 app.set("trust proxy", 1);
 
@@ -366,6 +368,15 @@ app.use("/api/special-offers", specialOfferRoutes);
 
 //University Course Routes
 app.use("/api/university-courses", universityCourseRoutes);
+
+// Final Assessment exam + certificate QR + public verify page (finalAssessment module).
+// Wrapped so a missing setting can never stop the whole backend from starting.
+try {
+  const { mountFinalAssessment } = require("./finalAssessment/routes");
+  mountFinalAssessment(app);
+} catch (err) {
+  console.error("[finalAssessment] routes NOT mounted:", err.message);
+}
 
 // Create HTTP server and Socket.io
 const server = createServer(app);

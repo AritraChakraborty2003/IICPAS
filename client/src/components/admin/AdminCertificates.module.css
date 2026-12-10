@@ -1,0 +1,20 @@
+/* Admin certificate column + list (plain CSS module). */
+.cell { font-size: 13px; line-height: 1.4; min-width: 170px; }
+.issued { color: #137a3e; font-weight: 700; }
+.revoked { color: #8b1e2d; font-weight: 700; }
+.none { color: #8a94a6; }
+.certNo { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: #0b2a5b; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.link { background: none; border: 0; padding: 0; color: #1d5fbf; cursor: pointer; font-size: 12px; text-decoration: underline; }
+.danger { color: #8b1e2d; }
+.mail { font-size: 11px; color: #5a6b85; }
+.mailFailed { color: #c62828; }
+.select { padding: 6px 8px; border: 1px solid #dfe6f1; border-radius: 6px; font: inherit; }
+.wrap { padding: 16px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+.input { padding: 7px 10px; border: 1px solid #dfe6f1; border-radius: 6px; font: inherit; min-width: 220px; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+.table th { text-align: left; background: #e8f0fc; color: #0b2a5b; padding: 8px; }
+.table td { border-bottom: 1px solid #dfe6f1; padding: 8px; vertical-align: top; }
+.pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.btn { border: 1px solid #dfe6f1; background: #fff; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
