@@ -207,6 +207,7 @@ export default function EditCourse({ courseId, onBack }) {
         metaKeywords: c.metaKeywords || "",
         metaDescription: c.metaDescription || "",
         level: c.level || "",
+        certificateImage: c.certificateImage || "",
         image: null,
         imageUrl: c.image || "",
         dashboardImage: null,
@@ -498,6 +499,17 @@ export default function EditCourse({ courseId, onBack }) {
               required
             />
             {courseAi.panel}
+            <label>Individual Certificate Artwork</label>
+            <input
+              name="certificateImage"
+              value={form.certificateImage || ""}
+              onChange={handleInputChange}
+              className="w-full border p-2 rounded"
+              placeholder="/certificate.jpeg or https://..."
+            />
+            <p className="text-xs text-gray-500">
+              Use the existing artwork path or URL. Group-package artwork is configured separately.
+            </p>
             <label>Slug {courseAi.fieldButton("slug")}</label>
             <input
               name="slug"

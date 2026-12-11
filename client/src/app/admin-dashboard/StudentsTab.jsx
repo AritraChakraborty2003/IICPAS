@@ -56,6 +56,12 @@ import { FaWhatsapp } from "react-icons/fa";
 import { motion, AnimatePresence } from "framer-motion";
 import * as XLSX from 'xlsx';
 import { toast } from 'react-hot-toast';
+import {
+  useCertificatesForStudents,
+  CertificateCell,
+  CertificateFilter,
+  filterByCertificate,
+} from "@/components/admin/CertificateColumn";
 
 const API_BASE = getApiBase();
 const API_ORIGIN = getApiOrigin();
@@ -758,6 +764,7 @@ function StudentsTable({
   const [liveClassUpdatingId, setLiveClassUpdatingId] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all"); // "all", "paid", "unpaid"
+  const [certificateFilter, setCertificateFilter] = useState("all");
 
   const handleSendScheduleEmail = async (student) => {
     const studentBatchId = student.batchId?._id || student.batchId;
@@ -810,6 +817,18 @@ function StudentsTable({
       
     return matchesFilter && matchesSearch;
   });
+  const studentIds = (students || []).map((student) => String(student._id));
+  const {
+    map: certificateMap,
+    loading: certificatesLoading,
+    reload: reloadCertificates,
+    error: certificatesError,
+  } = useCertificatesForStudents(studentIds);
+  const visibleStudents = filterByCertificate(
+    filteredStudents,
+    certificateMap,
+    certificateFilter,
+  );
 
   if (!students?.length)
     return (
@@ -1039,7 +1058,7 @@ function StudentsTable({
               Registered Students
             </h2>
             <p className="text-gray-600 mt-1">
-              Total: {filteredStudents.length} students {paymentFilter !== 'all' ? `(${paymentFilter})` : ''}
+              Total: {visibleStudents.length} students {paymentFilter !== 'all' ? `(${paymentFilter})` : ''}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
@@ -1065,6 +1084,8 @@ function StudentsTable({
               <option value="paid">Paid</option>
               <option value="unpaid">Unpaid</option>
             </select>
+
+            <CertificateFilter value={certificateFilter} onChange={setCertificateFilter} />
 
             <Button
               onClick={exportToExcel}
@@ -1106,6 +1127,9 @@ function StudentsTable({
                   Courses
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Certificate
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Registered
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -1120,7 +1144,7 @@ function StudentsTable({
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {filteredStudents.map((student) => (
+              {visibleStudents.map((student) => (
                 <tr key={student._id} className="hover:bg-gray-50 transition-colors">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
@@ -1256,6 +1280,18 @@ function StudentsTable({
                         <span className="text-gray-500">No courses</span>
                       )}
                     </div>
+                  </td>
+                  <td className="px-6 py-4 align-top text-sm">
+                    {certificatesError && !certificateMap[String(student._id)]?.length ? (
+                      <span className="text-rose-600">Could not load</span>
+                    ) : certificatesLoading && !certificateMap[String(student._id)] ? (
+                      <span className="text-gray-500">Loading…</span>
+                    ) : (
+                      <CertificateCell
+                        certs={certificateMap[String(student._id)]}
+                        onChanged={reloadCertificates}
+                      />
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {new Date(student.createdAt).toLocaleDateString()}

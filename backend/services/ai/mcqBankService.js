@@ -4,12 +4,34 @@
 import AiJob from "../../models/AiJob.js";
 import Quiz from "../../models/Content/Quiz.js";
 import Topic from "../../models/Content/Topic.js";
+import FinalAssessmentBank from "../../models/Content/FinalAssessmentBank.js";
 import { claudeEnabled, generateWithClaude, describeClaudeError } from "./claudeAiService.js";
 import { buildMcqBankPrompt } from "./aiPrompts.js";
 import { parseJsonLoose, normalizeAssistJson } from "../../utils/aiText.js";
 
 export const MAX_BANK_TOTAL = 500;
 export const MAX_SHUFFLE_COUNT = 100;
+export const FINAL_PER_ATTEMPT = 30; // default questions in each Final Assessment paper
+export const FINAL_DURATION_MINUTES = 30; // default time for each Final Assessment
+
+// Where a bank is stored: a topic's Quiz, or the course's Final Assessment bank
+const STORES = {
+  topic: {
+    Model: Quiz,
+    filter: (id) => ({ topic: id }),
+    make: (id, shuffleCount = 5) => new Quiz({ topic: id, questions: [], shuffleCount }),
+    link: (id, doc) => Topic.updateOne({ _id: id }, { $set: { quiz: doc._id } }),
+    defaultShuffle: 5,
+  },
+  course: {
+    Model: FinalAssessmentBank,
+    filter: (id) => ({ course: id }),
+    make: (id) => new FinalAssessmentBank({ course: id, questions: [], shuffleCount: FINAL_PER_ATTEMPT }),
+    link: async () => {},
+    defaultShuffle: FINAL_PER_ATTEMPT,
+  },
+};
+const storeOf = (name) => STORES[name] || STORES.topic;
 const BATCH_SIZE = 25;
 const CONCURRENCY = 6; // a 25-question batch takes ~35s on Haiku
 // Jobs expire after 5 minutes (JOB_TIMEOUT_MS); no top-up rounds after this
@@ -81,18 +103,23 @@ const pool = async (items, limit, fn) => {
 };
 
 /** Load the topic's bank settings for the editor modal */
-export const getBankSummary = async (topicId) => {
-  const quiz = await Quiz.findOne({ topic: topicId }).select("questions shuffleCount updatedAt").lean();
+export const getBankSummary = async (topicId, store = "topic") => {
+  const S = storeOf(store);
+  const quiz = await S.Model.findOne(S.filter(topicId)).select("questions shuffleCount durationMinutes updatedAt generatedFrom").lean();
   return {
     total: quiz?.questions?.length || 0,
-    shuffleCount: quiz?.shuffleCount || 5,
+    shuffleCount: quiz?.shuffleCount || S.defaultShuffle,
     updatedAt: quiz?.updatedAt || null,
+    ...(store === "course"
+      ? { finalAssessment: true, durationMinutes: quiz?.durationMinutes || FINAL_DURATION_MINUTES, generatedFrom: quiz?.generatedFrom || [] }
+      : {}),
   };
 };
 
 /** Every question of the bank, for the editor's question list */
-export const getBankQuestions = async (topicId) => {
-  const quiz = await Quiz.findOne({ topic: topicId }).select("questions").lean();
+export const getBankQuestions = async (topicId, store = "topic") => {
+  const S = storeOf(store);
+  const quiz = await S.Model.findOne(S.filter(topicId)).select("questions").lean();
   return (quiz?.questions || []).map((q) => ({
     _id: String(q._id),
     question: q.question,
@@ -116,9 +143,9 @@ export const normalizeEditedQuestion = (body = {}) => {
   return { question: { question, options, answer, explanation: clean(body.explanation, 600) } };
 };
 
-export const updateBankQuestion = async (topicId, questionId, q) =>
-  Quiz.findOneAndUpdate(
-    { topic: topicId, "questions._id": questionId },
+export const updateBankQuestion = async (topicId, questionId, q, store = "topic") =>
+  storeOf(store).Model.findOneAndUpdate(
+    { ...storeOf(store).filter(topicId), "questions._id": questionId },
     {
       $set: {
         "questions.$.question": q.question,
@@ -131,12 +158,53 @@ export const updateBankQuestion = async (topicId, questionId, q) =>
     { new: true }
   );
 
-export const deleteBankQuestions = async (topicId, questionIds) =>
-  Quiz.findOneAndUpdate(
-    { topic: topicId },
+export const deleteBankQuestions = async (topicId, questionIds, store = "topic") =>
+  storeOf(store).Model.findOneAndUpdate(
+    storeOf(store).filter(topicId),
     { $pull: { questions: { _id: { $in: questionIds } } }, $set: { updatedAt: new Date() } },
     { new: true }
   );
+
+/**
+ * Add questions typed or pasted by an admin (no AI). `questions` are already
+ * validated with normalizeEditedQuestion. Exact duplicates of existing
+ * questions are skipped; the bank never grows past MAX_BANK_TOTAL.
+ */
+export const addBankQuestions = async (topicId, questions, store = "topic") => {
+  const S = storeOf(store);
+  let quiz = await S.Model.findOne(S.filter(topicId));
+  if (!quiz) quiz = S.make(topicId);
+  const seen = new Set(quiz.questions.map((q) => String(q.question).trim().toLowerCase()));
+  const room = Math.max(0, MAX_BANK_TOTAL - quiz.questions.length);
+  const fresh = [];
+  let duplicates = 0;
+  for (const q of questions) {
+    const key = q.question.trim().toLowerCase();
+    if (seen.has(key)) {
+      duplicates += 1;
+      continue;
+    }
+    seen.add(key);
+    fresh.push(q);
+  }
+  const toAdd = fresh.slice(0, room);
+  quiz.questions.push(...toAdd);
+  quiz.updatedAt = new Date();
+  await quiz.save();
+  await S.link(topicId, quiz);
+  return { added: toAdd.length, duplicates, overLimit: fresh.length - toAdd.length, total: quiz.questions.length };
+};
+
+/** Final Assessment exam settings of a course: questions per exam and time */
+export const saveFinalSettings = async (courseId, { questionsPerExam, durationMinutes }) => {
+  let bank = await FinalAssessmentBank.findOne({ course: courseId });
+  if (!bank) bank = STORES.course.make(courseId);
+  bank.shuffleCount = questionsPerExam;
+  bank.durationMinutes = durationMinutes;
+  bank.updatedAt = new Date();
+  await bank.save();
+  return bank;
+};
 
 /** Change only how many questions each student attempt shows */
 export const saveShuffleCount = async (topicId, shuffleCount) => {
@@ -148,17 +216,19 @@ export const saveShuffleCount = async (topicId, shuffleCount) => {
   return quiz;
 };
 
-const saveBank = async ({ topicId, questions, shuffleCount, mode }) => {
-  let quiz = await Quiz.findOne({ topic: topicId });
-  if (!quiz) {
-    quiz = new Quiz({ topic: topicId, questions: [], shuffleCount });
-  }
+const saveBank = async ({ topicId, questions, shuffleCount, mode, store = "topic", extra = {} }) => {
+  const S = storeOf(store);
+  let quiz = await S.Model.findOne(S.filter(topicId));
+  if (!quiz) quiz = S.make(topicId, shuffleCount);
   if (mode === "replace") quiz.questions = questions;
   else quiz.questions.push(...questions);
-  quiz.shuffleCount = shuffleCount;
+  // A bank never holds more than MAX_BANK_TOTAL questions
+  if (quiz.questions.length > MAX_BANK_TOTAL) quiz.questions = quiz.questions.slice(0, MAX_BANK_TOTAL);
+  if (shuffleCount != null) quiz.shuffleCount = shuffleCount; // the course bank keeps the admin's setting
+  Object.assign(quiz, extra);
   quiz.updatedAt = new Date();
   await quiz.save();
-  await Topic.updateOne({ _id: topicId }, { $set: { quiz: quiz._id } });
+  await S.link(topicId, quiz);
   return quiz;
 };
 
@@ -272,6 +342,183 @@ async function runBank(jobId, { topicId, total, shuffleCount, mode, ctx, lessonT
       bankTotal: quiz.questions.length,
       shuffleCount: quiz.shuffleCount,
       mode,
+      sample: collected.slice(0, 3),
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// FINAL ASSESSMENT bank: one bank for the WHOLE course (every chapter), built
+// once and stored on the hidden bank topic of the course's "Final Assessment"
+// chapter. Each student's exam draws a random paper from it; Claude is never
+// called while students take the exam.
+// ---------------------------------------------------------------------------
+const FINAL_DIFFICULTIES = [
+  "a balanced mix of recall, understanding and application",
+  "mostly application: short practical scenarios and calculations using the lesson's figures",
+  "mostly understanding: why rules apply, differences between similar concepts, exceptions",
+  "mostly easy recall of definitions, terms and key facts",
+  "harder application: multi-step scenarios, deadlines, conditions and 'which is NOT' questions",
+];
+
+/** Split `total` across chapters in proportion to their content (each chapter gets some). */
+export const allocateByChapter = (chapters, total) => {
+  const usable = chapters.filter((c) => c.text && c.text.length >= 200);
+  if (!usable.length) return [];
+  const min = Math.max(1, Math.min(5, Math.floor(total / usable.length)));
+  const weights = usable.map((c) => Math.sqrt(c.text.length)); // long chapters get more, short ones still count
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const alloc = usable.map((c, i) => Math.max(min, Math.floor((total * weights[i]) / sum)));
+  let diff = total - alloc.reduce((a, b) => a + b, 0);
+  for (let i = 0; diff !== 0 && i < 10000; i += 1) {
+    const k = i % alloc.length;
+    if (diff > 0) { alloc[k] += 1; diff -= 1; } else if (alloc[k] > min) { alloc[k] -= 1; diff += 1; }
+  }
+  return usable.map((c, i) => ({ ...c, count: alloc[i] }));
+};
+
+export const startFinalAssessmentBankJob = async ({ courseId, courseTitle, chapters, total, mode, userId }) => {
+  if (!claudeEnabled()) {
+    throw Object.assign(new Error("The question bank needs Claude. Set ANTHROPIC_API_KEY in backend/.env."), { status: 400 });
+  }
+  const plan = allocateByChapter(chapters, total);
+  if (!plan.length) {
+    throw Object.assign(new Error("The chosen chapters have no lesson content yet - write the lessons first, or choose other chapters."), { status: 400 });
+  }
+  const job = await AiJob.create({
+    type: "mcq-bank",
+    input: { courseId, total, mode, finalAssessment: true, chapters: plan.map((c) => ({ title: c.title, count: c.count })) },
+    progress: { done: 0, total },
+    createdBy: userId || null,
+  });
+  runFinalBank(job._id, { courseId, courseTitle, plan, total, mode }).catch(async (err) => {
+    console.error(`Final Assessment bank job ${job._id} failed:`, err?.message || err);
+    await finishJob(job._id, { status: "failed", error: describeClaudeError(err) }).catch(() => {});
+  });
+  return job;
+};
+
+// A random stretch of a long chapter (top-up batches)
+const randomPart = (text) => {
+  const start = Math.floor(Math.random() * Math.max(1, text.length - MAX_LESSON_CHARS));
+  return text.slice(start, start + MAX_LESSON_CHARS);
+};
+
+async function runFinalBank(jobId, { courseId, courseTitle, plan, total, mode }) {
+  const startedAt = Date.now();
+  const existing = mode === "replace" ? [] : ((await FinalAssessmentBank.findOne({ course: courseId }).select("questions.question").lean())?.questions || []);
+  const seen = new Set(existing.map((q) => questionKey(q.question)));
+  const collected = [];
+  const perChapter = new Map(plan.map((c) => [c.title, 0]));
+  let failures = 0;
+  let lastError = null;
+
+  const runBatch = async ({ chapter, count, focus, difficulty, avoid }) => {
+    try {
+      const raw = await generateWithClaude({
+        prompt: buildMcqBankPrompt({
+          courseTitle,
+          chapterTitle: chapter.title,
+          title: `Final Assessment (whole course) - questions on chapter "${chapter.title}"`,
+          count,
+          // Long chapter: each batch reads its own part, so nothing is cut off
+          focus: chapter.text.length > MAX_LESSON_CHARS ? "" : focus,
+          difficulty,
+          avoid,
+          lessonText:
+            chapter.text.length > MAX_LESSON_CHARS
+              ? (focus || randomPart(chapter.text)).slice(0, MAX_LESSON_CHARS)
+              : chapter.text,
+        }),
+        json: true,
+        effort: "low",
+      });
+      const parsed = normalizeAssistJson(parseJsonLoose(raw));
+      let taken = 0;
+      for (const q of parsed?.questions || []) {
+        if (collected.length >= total || taken >= count) break;
+        const key = questionKey(q.question);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        collected.push(toBankQuestion(q));
+        taken += 1;
+      }
+      perChapter.set(chapter.title, (perChapter.get(chapter.title) || 0) + taken);
+    } catch (err) {
+      failures += 1;
+      lastError = err;
+      console.warn(`Final Assessment bank batch failed (job ${jobId}):`, err?.message || err);
+    }
+    await setProgress(jobId, Math.min(collected.length, total), total);
+  };
+
+  // Round 1: every chapter's share, in batches spread over different parts of that chapter
+  const batches = [];
+  for (const chapter of plan) {
+    const n = Math.ceil(chapter.count / BATCH_SIZE);
+    // Enough parts that each stays within what one AI call reads
+    const parts = Math.max(n, Math.ceil(chapter.text.length / MAX_LESSON_CHARS));
+    const focuses = splitLesson(chapter.text, parts);
+    for (let i = 0; i < n; i += 1) {
+      batches.push({
+        chapter,
+        count: Math.min(BATCH_SIZE, chapter.count - i * BATCH_SIZE),
+        // Spread this chapter's batches over all of its parts
+        focus: focuses.length > n ? focuses.slice(Math.floor((i * focuses.length) / n), Math.floor(((i + 1) * focuses.length) / n)).join("\n") : focuses[i],
+        difficulty: FINAL_DIFFICULTIES[(batches.length + i) % FINAL_DIFFICULTIES.length],
+        avoid: existing.slice(-40).map((q) => String(q.question).slice(0, 140)),
+      });
+    }
+  }
+  await pool(batches, CONCURRENCY, runBatch);
+
+  // Top-up: chapters still short of their share, most-short first
+  for (
+    let round = 0;
+    round < MAX_TOP_UP_ROUNDS && collected.length < total && failures < batches.length + 2 && Date.now() - startedAt < TOP_UP_DEADLINE_MS;
+    round += 1
+  ) {
+    const short = plan
+      .map((c) => ({ chapter: c, missing: c.count - (perChapter.get(c.title) || 0) }))
+      .filter((x) => x.missing > 0)
+      .sort((a, b) => b.missing - a.missing);
+    if (!short.length) break;
+    const avoid = collected.slice(-120).map((q) => String(q.question).slice(0, 120));
+    await pool(
+      short.map((x, i) => ({
+        chapter: x.chapter,
+        count: Math.min(BATCH_SIZE, x.missing) + 2,
+        focus: "",
+        difficulty: FINAL_DIFFICULTIES[(round + i + 1) % FINAL_DIFFICULTIES.length],
+        avoid,
+      })),
+      CONCURRENCY,
+      runBatch
+    );
+  }
+
+  if (!collected.length) {
+    throw lastError || new Error("The AI did not return any usable questions. Please try again.");
+  }
+  const quiz = await saveBank({
+    topicId: courseId,
+    store: "course",
+    questions: collected,
+    shuffleCount: null,
+    mode,
+    extra: { generatedFrom: plan.map((c) => ({ chapterId: c.chapterId, title: c.title, count: perChapter.get(c.title) || 0 })) },
+  });
+  await finishJob(jobId, {
+    status: "completed",
+    error: "",
+    progress: { done: collected.length, total },
+    result: {
+      added: collected.length,
+      requested: total,
+      bankTotal: quiz.questions.length,
+      mode,
+      finalAssessment: true,
+      perChapter: plan.map((c) => ({ chapterId: c.chapterId, title: c.title, planned: c.count, added: perChapter.get(c.title) || 0 })),
       sample: collected.slice(0, 3),
     },
   });
