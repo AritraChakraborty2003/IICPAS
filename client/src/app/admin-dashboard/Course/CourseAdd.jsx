@@ -43,6 +43,7 @@ const initialForm = {
   metaDescription: "",
   image: null,
   dashboardImage: null,
+  certificateImage: "",
   // Pricing fields for both live and recorded sessions
   recordedSessionPrice: "",
   recordedSessionDiscount: "",
@@ -429,6 +430,19 @@ export default function CourseAddTab({ onBack }) {
                 autoComplete="off"
               />
               <div className="mt-3">{courseAi.panel}</div>
+            </div>
+            <div>
+              <label className="block mb-1 font-semibold">Individual Certificate Artwork</label>
+              <input
+                name="certificateImage"
+                placeholder="/certificate.jpeg or https://..."
+                className="w-full border p-2 rounded"
+                value={form.certificateImage}
+                onChange={handleInputChange}
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Use the existing artwork path or URL. Group-package artwork is configured separately.
+              </p>
             </div>
             <div>
               <label className="block mb-1 font-semibold">Course Image</label>

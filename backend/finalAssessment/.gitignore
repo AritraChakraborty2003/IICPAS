@@ -1,0 +1,5 @@
+.env
+storage/
+calibration/
+difficulty_report_*.csv
+node_modules/

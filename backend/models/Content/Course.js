@@ -8,6 +8,7 @@ const CourseSchema = new Schema({
   price: { type: Number, required: true },
   image: { type: String }, // Image URL or path
   dashboardImage: { type: String }, // Specifically sized image for Dashboard cards
+  certificateImage: { type: String, default: "" }, // Existing course certificate artwork (URL or public path)
   level: {
     type: String,
     enum: ["Executive Level", "Professional Level"],

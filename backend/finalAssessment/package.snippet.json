@@ -1,0 +1,26 @@
+{
+  "//": "Merge these into YOUR backend package.json (do not replace it). Versions are the ones this pack was tested with.",
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "qrcode": "^1.5.4",
+    "nodemailer": "^6.9.16"
+  },
+  "peerDependenciesYouAlreadyHave": {
+    "express": ">=4.18",
+    "mongoose": ">=6 (tested with 8)",
+    "jsonwebtoken": ">=9 (only for the default faAuth middleware + seed script)",
+    "dotenv": "any (only for the scripts)"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  },
+  "scripts": {
+    "fa:test": "jest --config finalAssessment/jest.config.js",
+    "fa:tag:dry": "node finalAssessment/scripts/tagDifficulty.js --course",
+    "fa:calibrate": "node finalAssessment/scripts/calibrateCertificate.js",
+    "fa:seed": "node finalAssessment/scripts/seedTestStudent.js --demo",
+    "fa:dev": "node finalAssessment/scripts/devServer.js",
+    "fa:mail-retry": "node finalAssessment/scripts/retryFailedEmails.js"
+  }
+}

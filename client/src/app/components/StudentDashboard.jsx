@@ -30,7 +30,7 @@ import toast from "react-hot-toast";
 import CertificatesTab from "../components/CertificateTab";
 import CoursesTab from "../components/CourseTab";
 import BuyCoursesTab from "../components/BuyCoursesTab";
-import AssessmentTab from "./AssessmentTab.tsx";
+import FinalAssessmentTab from "./FinalAssessmentTab";
 import TicketTab from "../components/TicketTab";
 import NewsTab from "./NewsTab";
 import LiveClassTab from "../components/LiveClassTab";
@@ -121,7 +121,7 @@ function StudentDashboardContent() {
   const liveClassEnabled = student?.liveClassAccessEnabled !== false;
   const tabs = [
     { id: "courses", icon: <FaBook />, label: "Courses" },
-    { id: "revision", icon: <FaBook />, label: "Assessment" },
+    { id: "revision", icon: <FaBook />, label: "Final Assessment" },
     { id: "live", icon: <FaVideo />, label: "Live Session", dot: true },
     ...(liveClassEnabled ? [{ id: "live-class", icon: <FaPlay />, label: "Live Class", dot: true }] : []),
     { id: "recorded", icon: <FaPlay />, label: "Recorded Sessions", dot: true },
@@ -305,7 +305,7 @@ function StudentDashboardContent() {
       case "courses":
         return <CoursesTab />;
       case "revision":
-        return <AssessmentTab />;
+        return <FinalAssessmentTab />;
       case "live":
         return <LiveClassTab />;
       case "live-class":
