@@ -1119,10 +1119,30 @@ export default function CertificateTab({
                     <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-white">
                       <div className="bg-[#1e293b]/90 backdrop-blur-xl p-8 rounded-[2.5rem] border border-white/10 shadow-3xl max-w-sm">
                         <FaLock className="text-4xl text-amber-500 mx-auto mb-6" />
-                        <h3 className="text-2xl font-bold mb-3">Locked Preview</h3>
-                        <p className="text-gray-400 mb-6 leading-relaxed text-sm">
-                          Please complete full course to unlock the verified certificate for <span className="text-blue-400 block mt-1 font-semibold">{selectedCertificate.course.title}</span>.
-                        </p>
+                        {Number(selectedCertificate.progress) >= 100 ? (
+                          <>
+                            {/* Course finished: only the Final Assessment is left */}
+                            <h3 className="text-2xl font-bold mb-3">Pass Final Assessment</h3>
+                            <p className="text-gray-400 mb-4 leading-relaxed text-sm">
+                              You have completed the course. Pass the Final Assessment to unlock your verified certificate for <span className="text-blue-400 block mt-1 font-semibold">{selectedCertificate.course.title}</span>
+                            </p>
+                            {selectedCertificate.course?._id && (
+                              <a
+                                href={`/assessment/${selectedCertificate.course._id}`}
+                                className="mb-6 inline-block rounded-full bg-gradient-to-r from-emerald-600 to-green-500 px-6 py-2.5 text-sm font-bold text-white shadow hover:from-emerald-700 hover:to-green-600"
+                              >
+                                Take Final Assessment
+                              </a>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <h3 className="text-2xl font-bold mb-3">Locked Preview</h3>
+                            <p className="text-gray-400 mb-6 leading-relaxed text-sm">
+                              Please complete full course to unlock the verified certificate for <span className="text-blue-400 block mt-1 font-semibold">{selectedCertificate.course.title}</span>.
+                            </p>
+                          </>
+                        )}
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
                           <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-gray-500 mb-2">
                             <span>Progress</span>
