@@ -6,7 +6,18 @@
  */
 import axios from 'axios';
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || 'https://api.iicpa.in/api';
+// The live site sets the API address WITHOUT "/api" (e.g. https://api.iicpa.in),
+// local setups often WITH it. Always end in exactly one "/api", like lib/apiBase.js.
+const withApi = (raw) => {
+  const b = String(raw || '').trim().replace(/\/+$/, '');
+  return /\/api$/i.test(b) ? b : `${b}/api`;
+};
+export const API_BASE = withApi(
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_BASE ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    'https://api.iicpa.in'
+);
 
 // TODO(dev): put the localStorage key your student login uses FIRST in this list.
 const STUDENT_TOKEN_KEYS = ['token', 'studentToken', 'userToken', 'authToken', 'accessToken'];
