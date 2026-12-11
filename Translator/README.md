@@ -1,6 +1,6 @@
 # Translator helper
 
-Simple CLI for extracting text from an HTML or plain text file and translating it into Hindi, Bengali, Gujarati, and Marathi.
+Simple CLI for extracting text from an HTML or plain text file and translating it into Hindi, Bengali, Gujarati, English and Marathi.
 
 ## Install dependencies
 
