@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import SlimCourseCard from "../../components/student-dashboard/SlimCourseCard";
+import OpenCourseHeader from "../../components/student-dashboard/OpenCourseHeader";
+import { T as THEME } from "../../components/student-dashboard/theme";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   PlayArrow,
@@ -128,6 +131,8 @@ export default function CourseTab({
   const [formType, setFormType] = useState("");
   const [formData, setFormData] = useState({});
   const [viewModes, setViewModes] = useState({}); // Track view mode for each course
+  const [courseFilter, setCourseFilter] = useState("all"); // My Courses filter pills
+  const [courseProgressMap, setCourseProgressMap] = useState({}); // courseId -> Digital Hub progress
   const [courseChapters, setCourseChapters] = useState({}); // Store chapters for each course
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [courseToRate, setCourseToRate] = useState(null);
@@ -259,6 +264,25 @@ export default function CourseTab({
   useEffect(() => {
     fetchStudentCourses();
   }, [previewStudentId]);
+
+  // Live Digital Hub progress for every enrolled course (cards + filters)
+  useEffect(() => {
+    if (!studentId || !purchasedCourses.length || previewStudentId) return;
+    let off = false;
+    Promise.all(
+      purchasedCourses.map((c) =>
+        axios
+          .get(`${API}/api/v1/students/${studentId}/digital-hub-progress/${c._id}`, { withCredentials: true })
+          .then((r) => [String(c._id), r.data])
+          .catch(() => [String(c._id), null])
+      )
+    ).then((rows) => {
+      if (!off) setCourseProgressMap(Object.fromEntries(rows.filter(([, v]) => v)));
+    });
+    return () => {
+      off = true;
+    };
+  }, [studentId, purchasedCourses, previewStudentId]);
 
   useEffect(() => {
     const requestedTab = searchParams.get("tab");
@@ -651,8 +675,10 @@ export default function CourseTab({
       case "chapters":
         return <Book />;
       case "assignments":
+      case "practice":
         return <Assignment />;
       case "experiments":
+      case "simulations":
         return <Science />;
       case "tests":
         return <QuestionAnswer />;
@@ -668,13 +694,17 @@ export default function CourseTab({
   const getTabLabel = (tabName) => {
     switch (tabName) {
       case "chapters":
-        return "Chapter";
+        return "Chapters";
       case "assignments":
         return "Assign";
       case "experiments":
         return "Simulations";
       case "tests":
         return "Case Studies";
+      case "practice":
+        return "Assignments & Case Studies";
+      case "simulations":
+        return "Simulations";
       case "videos":
         return "Videos";
       case "liveSchedule":
@@ -1219,45 +1249,54 @@ export default function CourseTab({
     );
   }
 
-  return (
-    <div className="w-full max-w-full bg-gradient-to-br from-gray-50 to-blue-50">
-      {/* Header */}
-      <div className="p-6 pb-0">
-        <div className="mb-8 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-blue-700">
-              Digital Hub
-            </span>
-            <h1 className="mt-3 text-3xl font-bold bg-gradient-to-r from-gray-900 to-blue-800 bg-clip-text text-transparent">
-              My Courses
-            </h1>
-            <p className="mt-2 text-base text-gray-600 sm:text-lg">
-              Continue your learning journey with a cleaner course overview.
-            </p>
-          </div>
+  const openCourseId = Object.keys(viewModes).find((k) => viewModes[k] === "detailed") || null;
+  const pctOf = (c) => {
+    const p = courseProgressMap[String(c._id)];
+    return Math.max(0, Math.min(100, Math.round(Number(p?.overallProgress ?? c?.overallProgress ?? 0))));
+  };
+  const filterDefs = [
+    { id: "all", label: "All", test: () => true },
+    { id: "progress", label: "In progress", test: (c) => pctOf(c) > 0 && pctOf(c) < 100 },
+    { id: "completed", label: "Completed", test: (c) => pctOf(c) >= 100 },
+    { id: "notstarted", label: "Not started", test: (c) => pctOf(c) === 0 },
+  ];
+  const activeFilter = filterDefs.find((f) => f.id === courseFilter) || filterDefs[0];
 
-          <div className="grid gap-3 sm:grid-cols-1 xl:min-w-[190px]">
-            <div className="rounded-2xl border border-blue-100 bg-white/90 px-4 py-3 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-600">
-                Enrolled
-              </p>
-              <p className="mt-2 text-2xl font-bold text-slate-900">
-                {purchasedCourses.length}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => router.push("/course")}
-              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-blue-700 hover:to-indigo-700"
-            >
-              View All Courses
-            </button>
+  return (
+    <div className="w-full max-w-full">
+      {/* Header */}
+      <div className="px-6 pt-5 pb-3" style={openCourseId ? { display: "none" } : undefined}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: "#0f172a" }}>My Courses</h1>
+          <div className="flex flex-wrap gap-2">
+            {filterDefs.map((f) => {
+              const on = f.id === activeFilter.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setCourseFilter(f.id)}
+                  style={{
+                    height: 36,
+                    padding: "0 16px",
+                    borderRadius: 999,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    border: `1px solid ${on ? THEME.hero : "#cbd5e1"}`,
+                    background: on ? THEME.hero : "#fff",
+                    color: on ? "#fff" : "#1f2f4d",
+                  }}
+                >
+                  {f.label} ({courses.filter(f.test).length})
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
 
       {/* Course Display with State Switching */}
-      <div className="px-6 pb-6 space-y-6">
+      <div className={`px-6 pb-6 ${openCourseId ? "pt-5 space-y-3" : "space-y-3"}`}>
         {courses.length === 0 ? (
           <div className="rounded-[28px] border border-blue-100 bg-white px-6 py-12 text-center shadow-[0_18px_48px_-28px_rgba(15,23,42,0.25)]">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-600">
@@ -1296,6 +1335,8 @@ export default function CourseTab({
           </div>
         ) : (
           courses.map((course) => {
+            if (openCourseId && String(course._id) !== openCourseId) return null;
+            if (!openCourseId && !activeFilter.test(course)) return null;
             const isPurchased = isCoursePurchased(course._id);
             const chaptersCount = getCourseCount(course, "chapters", "totalChapters");
             const assignmentsCount = getCourseCount(
@@ -1334,773 +1375,58 @@ export default function CourseTab({
             return (
               <div key={course._id} className="group relative">
                 {viewModes[course._id] !== "detailed" ? (
-                  // State 1: Cleaner Course Overview Card
-                  <div className="overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_18px_48px_-28px_rgba(15,23,42,0.35)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_60px_-30px_rgba(15,23,42,0.45)]">
-                    <div className="flex flex-col lg:flex-row">
-                      <div className="relative overflow-hidden shrink-0 w-full h-[220px] lg:w-[300px] lg:h-auto lg:self-stretch">
-                        <img
-                          src={getCourseImageSrc(course)}
-                          alt={course.title}
-                          className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
-                          onError={(e) => {
-                            e.target.src = "/images/a1.jpeg";
-                          }}
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-slate-900/10 to-transparent" />
-
-                        <div className="absolute left-4 top-4 flex flex-wrap gap-2">
-                          <span className="rounded-full bg-white/92 px-3 py-1 text-xs font-semibold text-slate-800 shadow-sm">
-                            {getCourseCategory(course)}
-                          </span>
-                          <span
-                            className={`rounded-full px-3 py-1 text-xs font-semibold shadow-sm ${
-                              isHardLocked
-                                ? "bg-rose-500/95 text-white"
-                                : isPurchased
-                                ? "bg-emerald-500/95 text-white"
-                                : "bg-slate-950/75 text-white"
-                            }`}
-                          >
-                            {isHardLocked
-                              ? "Locked"
-                              : isPurchased
-                              ? "Enrolled"
-                              : "Available"}
-                          </span>
-                        </div>
-
-                        <div className="absolute bottom-4 left-4">
-                          <span className="rounded-full bg-slate-950/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">
-                            {chaptersCount} {chaptersCount === 1 ? "chapter" : "chapters"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-1 flex-col gap-5 p-5 sm:p-6 xl:flex-row">
-                        <div className="min-w-0 flex flex-1 flex-col">
-                          <div className="mb-3 flex flex-wrap gap-2">
-                            <span className="inline-flex rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                              {course?.level || "Professional course"}
-                            </span>
-                            {testsCount > 0 ? (
-                              <span className="inline-flex rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">
-                                {testsCount} {testsCount === 1 ? "test" : "tests"}
-                              </span>
-                            ) : null}
-                            {experimentsCount > 0 ? (
-                              <span className="inline-flex rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">
-                                {experimentsCount}{" "}
-                                {experimentsCount === 1 ? "experiment" : "experiments"}
-                              </span>
-                            ) : null}
-                          </div>
-
-                          <h2 className="max-w-4xl text-xl font-bold leading-snug text-slate-900 sm:text-[1.65rem]">
-                            {course.title}
-                          </h2>
-
-                          <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600 line-clamp-2">
-                            {description}
-                          </p>
-
-                          <div
-                            className="mt-5 grid gap-3"
-                            style={{
-                              gridTemplateColumns:
-                                "repeat(auto-fit, minmax(110px, 1fr))",
-                            }}
-                          >
-                            {overviewStats.map((stat) => (
-                              <div
-                                key={`${course._id}-${stat.label}`}
-                                className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 shadow-sm"
-                              >
-                                <p className="truncate text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">
-                                  {stat.label}
-                                </p>
-                                <p className="mt-2 break-words text-sm font-semibold text-slate-900">
-                                  {stat.value}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-
-                          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                            {isPurchased ? (
-                              <button
-                                onClick={() => handleDetailedToggle(course._id)}
-                                disabled={isHardLocked}
-                                className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-semibold text-white transition sm:w-auto sm:min-w-[210px] ${
-                                  isHardLocked
-                                    ? "cursor-not-allowed bg-slate-400"
-                                    : "bg-slate-900 hover:bg-slate-800"
-                                }`}
-                                >
-                                  {isHardLocked ? <Lock className="text-xl" /> : <Book className="text-xl" />}
-                                  {isHardLocked ? "Locked" : "Open Course"}
-                                </button>
-                            ) : (
-                              <button
-                                onClick={() => handleBuyNow(course)}
-                                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto sm:min-w-[210px]"
-                              >
-                                <FaShoppingCart className="text-lg" />
-                                Enroll Now
-                              </button>
-                            )}
-
-                            <button
-                              onClick={() =>
-                                router.push(`/course/${course.slug || course._id}`)
-                              }
-                              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-5 py-3.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 sm:w-auto sm:min-w-[190px]"
-                              >
-                                <Visibility className="text-lg" />
-                                View Details
-                              </button>
-                          </div>
-
-                          {isPurchased && isHardLocked ? (
-                            <div
-                              className="mt-1 inline-flex items-center gap-2 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700"
-                            >
-                              <span className="h-2 w-2 rounded-full bg-current" />
-                              Locked by admin
-                            </div>
-                          ) : null}
-
-                          {!readOnly &&
-                            isPurchased &&
-                            isCourseCompleted(course) &&
-                            !courseRatings[course._id] && (
-                              <button
-                                onClick={() => {
-                                  setCourseToRate(course);
-                                  setShowRatingModal(true);
-                                }}
-                                className="mt-3 w-full rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm font-semibold text-amber-700 transition hover:bg-amber-100 sm:w-auto sm:self-start"
-                              >
-                                Rate Course
-                              </button>
-                            )}
-
-                          {courseRatings[course._id] && (
-                            <div className="mt-3 inline-flex w-full items-center justify-center rounded-2xl bg-slate-100 px-5 py-3 text-sm font-medium text-slate-600 sm:w-auto sm:self-start">
-                              <span>
-                                {courseRatings[course._id].status === "pending"
-                                  ? "Rating Pending"
-                                  : courseRatings[course._id].status === "approved"
-                                    ? "Rating Approved"
-                                    : "Rating Rejected"}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="xl:w-[240px] xl:shrink-0">
-                          <div className="rounded-[24px] border border-blue-100 bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-500 px-5 py-4 text-white shadow-lg">
-                            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-blue-100">
-                              Course Progress
-                            </p>
-                            <p className="mt-3 text-3xl font-bold leading-none">
-                              {progressValue}%
-                            </p>
-                            <p className="mt-2 text-sm leading-6 text-blue-50">
-                              {isPurchased
-                                ? progressValue > 0
-                                  ? "Keep moving through your lessons, tests, and assignments."
-                                  : "You are enrolled. Start the first chapter to begin progress."
-                                : "Enroll to unlock your chapter-wise course progress."}
-                            </p>
-
-                            <div className="mt-5">
-                              <div className="flex items-center justify-between text-xs font-medium text-blue-100">
-                                <span>{isPurchased ? "Learning progress" : "Progress tracker"}</span>
-                                <span>{progressValue}%</span>
-                              </div>
-                              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/20">
-                                <div
-                                  className="h-full rounded-full bg-white"
-                                  style={{ width: `${progressValue}%` }}
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                  // State 1: slim horizontal course card (option 6)
+                  <div>
+                    <SlimCourseCard
+                      course={course}
+                      imageSrc={getCourseImageSrc(course)}
+                      category={getCourseCategory(course)}
+                      studentId={studentId}
+                      progress={courseProgressMap[String(course._id)] || null}
+                      purchased={isPurchased}
+                      locked={isPurchased && isHardLocked}
+                      onOpen={() => handleDetailedToggle(course._id)}
+                      onView={() => router.push(`/course/${course.slug || course._id}`)}
+                      onBuy={() => handleBuyNow(course)}
+                    />
+                    {!readOnly && isPurchased && isCourseCompleted(course) && !courseRatings[course._id] ? (
+                      <button
+                        onClick={() => {
+                          setCourseToRate(course);
+                          setShowRatingModal(true);
+                        }}
+                        className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-700 transition hover:bg-amber-100"
+                      >
+                        Rate Course
+                      </button>
+                    ) : null}
+                    {courseRatings[course._id] ? (
+                      <span className="mt-2 inline-flex rounded-xl bg-slate-100 px-4 py-2 text-xs font-medium text-slate-600">
+                        {courseRatings[course._id].status === "pending"
+                          ? "Rating Pending"
+                          : courseRatings[course._id].status === "approved"
+                          ? "Rating Approved"
+                          : "Rating Rejected"}
+                      </span>
+                    ) : null}
                   </div>
                 ) : (
-              // State 2: Course Detailed View (Compact Professional)
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                {/* Course Header */}
-                <div className="bg-slate-50 border-b border-slate-200 p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h2 className="text-base sm:text-lg font-semibold text-slate-900 mb-1">
-                        {course.title}
-                      </h2>
-                      <p className="text-xs text-slate-600">
-                        Explore chapters, assignments, and assessments
-                      </p>
-                    </div>
-                    <button
-                      onClick={() =>
-                        setViewModes((prev) => ({
-                          ...prev,
-                          [course._id]: "overview",
-                        }))
-                      }
-                      className="h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center"
-                    >
-                      <ArrowBack className="text-base" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-4 sm:p-5">
-                  {/* Full Width Content Area - No Image */}
-                  <div className="w-full">
-                    {/* Compact Tab Navigation */}
-                    <div className="bg-slate-50 p-2 rounded-lg mb-4 border border-slate-200">
-                      <div className="flex flex-wrap gap-2 justify-center">
-                        {[
-                          "chapters",
-                          "assignments",
-                          "experiments",
-                          "tests",
-                          "videos",
-                          ...(course.sessionType !== "recorded" ? ["liveSchedule"] : []),
-                        ].map((tab) => (
-                          <div
-                            key={tab}
-                            onClick={() => {
-                              setActiveTab(tab);
-                              if (selectedCourse?._id) {
-                                if (tab === "tests") fetchCaseStudiesForCourse(selectedCourse._id);
-                                if (tab === "assignments") fetchAssignmentsForCourse(selectedCourse._id);
-                                if (tab === "experiments") {
-                                  fetchCaseStudiesForCourse(selectedCourse._id);
-                                }
-                                if (tab === "videos") fetchLiveDataForCourse(selectedCourse._id);
-                              }
-                            }}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg cursor-pointer transition-colors min-w-[110px] justify-center border text-sm font-medium ${
-                              activeTab === tab
-                                ? "bg-blue-600 text-white border-blue-600"
-                                : "bg-white text-slate-700 hover:bg-slate-100 border-slate-200"
-                            }`}
-                          >
-                            {getTabIcon(tab)}
-                            <span>
-                              {getTabLabel(tab)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Tab Content */}
-                    <div className="bg-slate-50 rounded-lg p-4 h-[500px] overflow-y-auto border border-slate-200">
-                      {activeTab === "chapters" ? (
-                        <div className="space-y-3">
-                          {courseChapters[course._id] &&
-                          courseChapters[course._id].length > 0 ? (
-                            courseChapters[course._id].map((chapter, index) => {
-                               const batchChapterState = getBatchChapterState(courseAccessWindow.access, chapter._id || index);
-                              const chapterIsHardLocked = isSuperStudent
-                                ? false
-                                : (courseAccessWindow.isBatchPostEndLocked
-                                  ? true
-                                  : batchChapterState.hasBatchWindow
-                                  ? batchChapterState.isLocked
-                                  : courseAccessWindow.isPreviewOnly
-                                  ? index > 0
-                                  : Boolean(chapter?.isLocked));
-                              const chapterIsLocked = chapterIsHardLocked;
-                              const chapterKey = `${course._id}-${chapter._id || index}`;
-                              const chapterTitleKey = chapter.title || chapter.name;
-                              const chapterCaseStudies = (
-                                courseCaseStudies[course._id] || []
-                              ).filter((cs) => cs.chapterTitle === chapterTitleKey);
-                              const chapterMcqCount = Number(chapter.totalMcqCount || 0);
-                              const chapterAssignmentCount = Number(
-                                chapter.totalAssignmentCount || 0
-                              );
-                              const chapterSimulationCount = chapterCaseStudies.reduce(
-                                (sum, cs) => sum + (cs.simulations?.length || 0),
-                                0
-                              );
-                              const chapterCaseStudyCount = chapterCaseStudies.length;
-
-                              return (
-                              <div
-                                key={chapter._id || index}
-                                className="bg-white border border-slate-200 rounded-lg p-4 hover:shadow-sm transition-shadow"
-                              >
-                                <div className="flex items-center justify-between gap-3">
-                                  <div className="flex items-center gap-4 min-w-0">
-                                    <div className="w-10 h-10 bg-blue-600 rounded-md flex items-center justify-center shrink-0">
-                                      <span className="font-semibold text-white text-sm">
-                                        {index + 1}
-                                      </span>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      disabled={chapterIsLocked}
-                                      onClick={() =>
-                                        !chapterIsLocked &&
-                                        toggleDetailedChapter(
-                                          course._id,
-                                          chapter._id || index
-                                        )
-                                      }
-                                      className={`text-left flex-1 min-w-0 ${
-                                        chapterIsLocked ? "cursor-not-allowed" : ""
-                                      }`}
-                                    >
-                                      <div className="flex items-center gap-2">
-                                        <p className="font-semibold text-slate-800 text-base mb-1 truncate">
-                                          {chapter.title || chapter.name}
-                                        </p>
-                                        {chapterIsLocked ? (
-                                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
-                                            <Lock className="h-3 w-3" />
-                                            <span>Locked</span>
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                      {chapter.description && (
-                                        <p className="text-slate-600 text-sm leading-relaxed line-clamp-2">
-                                          {chapter.description}
-                                        </p>
-                                      )}
-                                      <div className="mt-2 flex flex-wrap gap-1.5">
-                                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                                          MCQs: {chapterMcqCount}
-                                        </span>
-                                        <span className="rounded-full bg-pink-50 px-2 py-0.5 text-[11px] font-medium text-pink-700">
-                                          Assignments: {chapterAssignmentCount}
-                                        </span>
-                                        <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-medium text-purple-700">
-                                          Simulations: {chapterSimulationCount}
-                                        </span>
-                                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                                          Case Studies: {chapterCaseStudyCount}
-                                        </span>
-                                      </div>
-                                    </button>
-                                  </div>
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    <div className="w-24 bg-slate-200 rounded-full h-2.5">
-                                      <div
-                                        className={`h-2.5 rounded-full transition-all duration-500 ${
-                                          (chapter.completion || 0) === 100
-                                            ? "bg-emerald-500"
-                                            : (chapter.completion || 0) >= 70
-                                            ? "bg-blue-500"
-                                            : (chapter.completion || 0) >= 40
-                                            ? "bg-amber-500"
-                                            : "bg-slate-400"
-                                        }`}
-                                        style={{
-                                          width: `${chapter.completion || 0}%`,
-                                        }}
-                                      />
-                                    </div>
-                                    <span
-                                      className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                                        chapterIsLocked
-                                          ? "bg-amber-100 text-amber-700"
-                                          : (chapter.completion || 0) === 100
-                                          ? "bg-emerald-100 text-emerald-700"
-                                          : "bg-blue-100 text-blue-700"
-                                      }`}
-                                    >
-                                      {chapterIsLocked ? "Locked" : `${chapter.completion || 0}%`}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      disabled={chapterIsLocked || readOnly}
-                                      onClick={() =>
-                                        !chapterIsLocked &&
-                                        !readOnly &&
-                                        handleOpenChapter(course, chapter, index)
-                                      }
-                                      className={`px-3 py-1.5 rounded-md text-xs font-medium ${
-                                        chapterIsLocked || readOnly
-                                          ? "cursor-not-allowed bg-slate-200 text-slate-500"
-                                          : "bg-blue-600 text-white hover:bg-blue-700"
-                                      }`}
-                                    >
-                                      {chapterIsLocked ? (
-                                        <span className="inline-flex items-center gap-1">
-                                          <Lock className="h-3.5 w-3.5" />
-                                          <span>Locked</span>
-                                        </span>
-                                      ) : readOnly ? (
-                                        "Preview only"
-                                      ) : (
-                                        "Open in Digital Hub"
-                                      )}
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {expandedChapterKeys[chapterKey] ? (
-                                  <div className="mt-4 border-t border-slate-200 pt-3">
-                                    <h4 className="text-sm font-semibold text-slate-800 mb-2">
-                                      Topics
-                                    </h4>
-                                    {Array.isArray(chapter.topics) &&
-                                    chapter.topics.length > 0 ? (
-                                      <div className="space-y-2">
-                                        {chapter.topics.map((topic, topicIndex) => {
-                                          const subtopics = getTopicSubtopics(topic);
-                                          return (
-                                            <div
-                                              key={topic?._id || `${chapter._id}-topic-${topicIndex}`}
-                                              className="rounded-md border border-slate-200 bg-slate-50 p-2.5"
-                                            >
-                                              <p className="text-sm font-medium text-slate-800">
-                                                {topic?.title || `Topic ${topicIndex + 1}`}
-                                              </p>
-                                              {topic?.content ? (
-                                                <p className="text-xs text-slate-600 mt-1 line-clamp-2">
-                                                  {String(topic.content).replace(/<[^>]*>/g, "")}
-                                                </p>
-                                              ) : null}
-                                              <div className="mt-2">
-                                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                                  Subtopics
-                                                </p>
-                                                {subtopics.length > 0 ? (
-                                                  <ul className="mt-1 list-disc pl-5 text-xs text-slate-700 space-y-1">
-                                                    {subtopics.map((subtopic, subtopicIndex) => (
-                                                      <li key={`subtopic-${subtopicIndex}`}>
-                                                        {typeof subtopic === "string"
-                                                          ? subtopic
-                                                          : subtopic?.title || subtopic?.name || `Subtopic ${subtopicIndex + 1}`}
-                                                      </li>
-                                                    ))}
-                                                  </ul>
-                                                ) : (
-                                                  <p className="text-xs text-slate-500 mt-1">
-                                                    No subtopics
-                                                  </p>
-                                                )}
-                                                <TopicLessonsDisplay
-                                                  topic={topic}
-                                                />
-                                              </div>
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    ) : (
-                                      <p className="text-sm text-slate-500">
-                                        No topics available for this chapter.
-                                      </p>
-                                    )}
-                                    <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-600">
-                                      <span className="rounded-full bg-slate-100 px-2.5 py-1">
-                                        Topics {chapter.completedTopicCount || 0}/
-                                        {chapter.totalTopicCount || 0}
-                                      </span>
-                                      <span className="rounded-full bg-slate-100 px-2.5 py-1">
-                                        Assignments {chapter.completedAssignmentCount || 0}/
-                                        {chapter.totalAssignmentCount || 0}
-                                      </span>
-                                      <span className="rounded-full bg-slate-100 px-2.5 py-1">
-                                        Question sets {chapter.completedQuestionSetCount || 0}/
-                                        {chapter.totalQuestionSetCount || 0}
-                                      </span>
-                                    </div>
-                                  </div>
-                                ) : null}
-                              </div>
-                              );
-                            })
-                          ) : (
-                            <div className="text-center py-10 text-slate-500">
-                              <Book className="mx-auto mb-3 text-5xl text-slate-300" />
-                              <p className="text-base font-medium">
-                                No chapters available for this course.
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      ) : activeTab === "videos" ? (() => {
-                        const liveData = courseLiveData[course._id];
-                        if (!liveData || liveData.loading) {
-                          return (
-                            <div className="flex items-center justify-center py-12 text-slate-500">
-                              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mr-3" />
-                              Loading videos...
-                            </div>
-                          );
-                        }
-                        const { sessions = [], classes = [] } = liveData;
-
-                        const isRecorded = (item) =>
-                          String(item?.status || "").toLowerCase() === "completed";
-
-                        const allVideos = [
-                          ...sessions.map((s) => ({
-                            id: s._id,
-                            title: s.title,
-                            date: s.date,
-                            recorded: isRecorded(s),
-                            kind: "Live Session",
-                          })),
-                          ...classes.map((c) => ({
-                            id: c._id,
-                            title: c.title,
-                            date: c.date || c.startAt,
-                            recorded: isRecorded(c),
-                            kind: "Live Class",
-                          })),
-                        ];
-
-                        const recordedCount = allVideos.filter((v) => v.recorded).length;
-                        const liveCount = allVideos.length - recordedCount;
-
-                        const formatDate = (d) => {
-                          const date = new Date(d);
-                          if (Number.isNaN(date.getTime())) return "Date TBD";
-                          return date.toLocaleDateString("en-US", {
-                            month: "long",
-                            day: "numeric",
-                            year: "numeric",
-                          });
-                        };
-
-                        return (
-                          <div className="space-y-5">
-                            <div className="grid grid-cols-2 gap-4">
-                              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4">
-                                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                                  Recorded Videos
-                                </p>
-                                <p className="mt-2 text-3xl font-bold text-emerald-800">
-                                  {recordedCount}
-                                </p>
-                              </div>
-                              <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4">
-                                <p className="text-xs font-semibold uppercase tracking-wide text-red-700">
-                                  Live Videos
-                                </p>
-                                <p className="mt-2 text-3xl font-bold text-red-700">
-                                  {liveCount}
-                                </p>
-                              </div>
-                            </div>
-
-                            {allVideos.length === 0 ? (
-                              <div className="text-center py-10 text-slate-500">
-                                <Play className="mx-auto mb-3 h-10 w-10 text-slate-300" />
-                                <p className="text-base font-medium">
-                                  No videos available for this course.
-                                </p>
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                {allVideos.map((video) => (
-                                  <div
-                                    key={`${video.kind}-${video.id}`}
-                                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
-                                  >
-                                    <div className="min-w-0">
-                                      <p className="truncate font-medium text-slate-800">
-                                        {video.title}
-                                      </p>
-                                      <p className="text-xs text-slate-500">
-                                        {video.kind} • {formatDate(video.date)}
-                                      </p>
-                                    </div>
-                                    <span
-                                      className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
-                                        video.recorded
-                                          ? "bg-emerald-100 text-emerald-700"
-                                          : "bg-red-100 text-red-600"
-                                      }`}
-                                    >
-                                      {video.recorded ? "Recorded" : "Live"}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })() : activeTab === "liveSchedule" && course.sessionType !== "recorded" ? (() => {
-                        const liveData = courseLiveData[course._id];
-                        if (!liveData || liveData.loading) {
-                          return (
-                            <div className="flex items-center justify-center py-12 text-slate-500">
-                              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mr-3" />
-                              Loading live sessions &amp; classes...
-                            </div>
-                          );
-                        }
-                        const { sessions, classes } = liveData;
-                        if (sessions.length === 0 && classes.length === 0) {
-                          return (
-                            <div className="text-center py-12 text-slate-500">
-                              <Calendar className="w-12 h-12 mx-auto mb-3 text-slate-300" />
-                              <p className="text-base font-medium">No Live Sessions Scheduled</p>
-                              <p className="text-sm mt-1 text-slate-400">There are currently no live sessions or live classes for this course.</p>
-                            </div>
-                          );
-                        }
-                        const formatDate = (d) => {
-                          const date = new Date(d);
-                          if (Number.isNaN(date.getTime())) return "Date TBD";
-                          return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-                        };
-                        const formatTimeRange = (t) => {
-                          if (!t) return "";
-                          const [start, end] = t.split(" - ");
-                          const fmt = (s) => {
-                            const d = new Date(`2000-01-01T${s}`);
-                            return Number.isNaN(d.getTime()) ? s : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-                          };
-                          return end ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
-                        };
-                        const sessionStatus = (s) => {
-                          const now = new Date();
-                          const date = new Date(s.date);
-                          if (Number.isNaN(date.getTime())) return "upcoming";
-                          if (!s.time) return now < date ? "upcoming" : "completed";
-                          const [startStr, endStr] = s.time.split(" - ");
-                          const [sh, sm] = (startStr || "").split(":").map(Number);
-                          const [eh, em] = (endStr || "").split(":").map(Number);
-                          const start = new Date(date); start.setHours(sh || 0, sm || 0, 0, 0);
-                          const end = new Date(date); end.setHours(eh || sh || 0, em || sm || 0, 0, 0);
-                          if (now >= new Date(start.getTime() - 3600000) && now <= new Date(end.getTime() + 3600000)) return "live";
-                          return now < start ? "upcoming" : "completed";
-                        };
-                        const statusBadge = (st) =>
-                          st === "live" ? "bg-red-100 text-red-600" :
-                          st === "upcoming" ? "bg-yellow-100 text-yellow-700" :
-                          "bg-green-100 text-green-700";
-                        return (
-                          <div className="space-y-6">
-                            {sessions.length > 0 && (
-                              <div>
-                                <h4 className="text-sm font-semibold uppercase tracking-wide text-slate-500 mb-3">Live Sessions</h4>
-                                <div className="space-y-3">
-                                  {sessions.map((s) => {
-                                    const st = sessionStatus(s);
-                                    const isEnrolled = s.isEnrolled;
-                                    return (
-                                      <div key={s._id} className="bg-white border border-slate-200 rounded-lg p-4 hover:shadow-sm transition-shadow">
-                                        <div className="flex items-start justify-between gap-3">
-                                          <div className="flex-1 min-w-0">
-                                            <p className="font-semibold text-slate-800 text-base">{s.title}</p>
-                                            {s.description && <p className="text-sm text-slate-500 mt-0.5 line-clamp-2">{s.description}</p>}
-                                            <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-500">
-                                              <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{formatDate(s.date)}</span>
-                                              {s.time && <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{formatTimeRange(s.time)}</span>}
-                                              {s.maxParticipants > 0 && <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />Max {s.maxParticipants}</span>}
-                                              {s.instructor && <span className="font-medium text-slate-600">Instructor: {s.instructor}</span>}
-                                            </div>
-                                          </div>
-                                          <div className="flex flex-col items-end gap-2 shrink-0">
-                                            <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${statusBadge(st)}`}>
-                                              {st.charAt(0).toUpperCase() + st.slice(1)}
-                                            </span>
-                                            {isEnrolled && (
-                                              <span className="text-xs px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 font-semibold">Enrolled</span>
-                                            )}
-                                          </div>
-                                        </div>
-                                        <div className="mt-3 flex flex-wrap gap-2">
-                                          {isEnrolled && st === "live" && s.link && (
-                                            <a href={s.link} target="_blank" rel="noopener noreferrer"
-                                              className="inline-flex items-center gap-1 bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-md text-xs font-medium">
-                                              <Play className="w-3.5 h-3.5" /> Join Now
-                                            </a>
-                                          )}
-                                          {isEnrolled && st === "completed" && s.link && (
-                                            <a href={s.link} target="_blank" rel="noopener noreferrer"
-                                              className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-md text-xs font-medium">
-                                              <ExternalLink className="w-3.5 h-3.5" /> View Recording
-                                            </a>
-                                          )}
-                                          {!isEnrolled && (
-                                            <a href={`/live-session`} target="_blank" rel="noopener noreferrer"
-                                              className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-md text-xs font-medium">
-                                              Register
-                                            </a>
-                                          )}
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-                            {classes.length > 0 && (
-                              <div>
-                                <h4 className="text-sm font-semibold uppercase tracking-wide text-slate-500 mb-3">Live Classes</h4>
-                                <div className="space-y-3">
-                                  {classes.map((c) => (
-                                    <div key={c._id} className="bg-white border border-slate-200 rounded-lg p-4 hover:shadow-sm transition-shadow">
-                                      <div className="flex items-start justify-between gap-3">
-                                        <div className="flex-1 min-w-0">
-                                          <p className="font-semibold text-slate-800 text-base">{c.title}</p>
-                                          <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-500">
-                                            <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{formatDate(c.date || c.startAt)}</span>
-                                            {c.time && <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{c.time}</span>}
-                                            {c.durationMinutes > 0 && <span>{c.durationMinutes}m</span>}
-                                            {c.instructor && <span className="font-medium text-slate-600">Instructor: {c.instructor}</span>}
-                                          </div>
-                                          {Array.isArray(c.chapters) && c.chapters.length > 0 && (
-                                            <p className="mt-1 text-xs text-slate-500">
-                                              Chapters: {c.chapters.map((ch) => ch?.title).filter(Boolean).join(", ")}
-                                            </p>
-                                          )}
-                                        </div>
-                                        <span className={`text-xs px-2.5 py-1 rounded-full font-semibold shrink-0 ${statusBadge(c.status || "upcoming")}`}>
-                                          {(c.status || "upcoming").charAt(0).toUpperCase() + (c.status || "upcoming").slice(1)}
-                                        </span>
-                                      </div>
-                                      {c.meetingLink && (
-                                        <div className="mt-3">
-                                          <a href={c.meetingLink} target="_blank" rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-md text-xs font-medium">
-                                            <ExternalLink className="w-3.5 h-3.5" /> Open Class
-                                          </a>
-                                        </div>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })() : (
-                        renderContentList()
-                      )}
-                    </div>
-
-                    {/* Back Button */}
-                    <button
-                      onClick={() =>
-                        setViewModes((prev) => ({
-                          ...prev,
-                          [course._id]: "overview",
-                        }))
-                      }
-                      className="w-full mt-4 bg-slate-700 text-white py-2.5 px-4 rounded-lg text-sm font-medium hover:bg-slate-800 transition-colors flex items-center justify-center gap-2"
-                    >
-                      <ArrowBack className="text-base" />
-                      Back to Course Overview
-                    </button>
-                  </div>
-                </div>
+              // State 2: opened course – banner card + "What you get" + live tabs
+              <div className="flex flex-col gap-3">
+                <OpenCourseHeader
+                  course={course}
+                  imageSrc={getCourseImageSrc(course)}
+                  category={getCourseCategory(course)}
+                  studentId={studentId}
+                  locked={isHardLocked}
+                  onBack={() =>
+                    setViewModes((prev) => ({
+                      ...prev,
+                      [course._id]: "overview",
+                    }))
+                  }
+                  onView={() => router.push(`/course/${course.slug || course._id}`)}
+                />
               </div>
                 )}
 	              </div>
@@ -2110,7 +1436,7 @@ export default function CourseTab({
       </div>
 
       {/* Group Packages Section for Super Student */}
-      {isSuperStudent && groupPackages.length > 0 && (
+      {!openCourseId && isSuperStudent && groupPackages.length > 0 && (
         <div className="px-6 pb-6">
           <div className="mb-6 mt-2">
             <span className="inline-flex items-center rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-purple-700">

@@ -284,7 +284,7 @@ export const normalizeAssistJson = (data) => {
         const letter = /^[A-F]$/i.exec(String(q?.answer || q?.correct || "").trim());
         answer = letter ? letter[0].toUpperCase().charCodeAt(0) - 65 : options.indexOf(plain(q?.answer || q?.correct, 300));
       }
-      return { question: plain(q?.question, 600), options, answer, explanation: plain(q?.explanation, 600) };
+      return { question: plain(q?.question, 600), options, answer, explanation: plain(q?.explanation, 600), ...(q?.source ? { source: plain(q.source, 1200) } : {}) };
     })
     .filter((q) => q.question && q.options.length >= 2 && q.answer >= 0 && q.answer < q.options.length)
     .slice(0, 30);

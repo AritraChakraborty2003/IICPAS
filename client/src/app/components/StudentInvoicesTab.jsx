@@ -15,6 +15,7 @@ const SUCCESS_STATUSES = new Set([
   "verified",
   "captured",
   "settled",
+  "approved",
 ]);
 
 const PENDING_STATUSES = new Set([

@@ -471,7 +471,7 @@ export const markDigitalHubCompletion = async ({
       ? "assignmentCompletion"
       : "questionSetCompletion";
 
-  await DigitalHubChapterProgress.updateOne(
+  const writeResult = await DigitalHubChapterProgress.updateOne(
     {
       studentId: toObjectId(studentId),
       courseId: toObjectId(courseId),
@@ -490,5 +490,43 @@ export const markDigitalHubCompletion = async ({
     { upsert: true }
   );
 
+  // Record WHEN a topic was finished (first time only) for the dashboard's
+  // "Topics completed this week" chart.
+  if (itemType === "topic" && (writeResult?.modifiedCount || writeResult?.upsertedCount)) {
+    await DigitalHubChapterProgress.updateOne(
+      {
+        studentId: toObjectId(studentId),
+        courseId: toObjectId(courseId),
+        chapterId: toObjectId(chapterId),
+      },
+      { $push: { topicCompletionLog: { topicId: toObjectId(itemId), at: new Date() } } }
+    ).catch(() => {});
+  }
+
   return getDigitalHubCourseProgress(studentId, courseId);
+};
+
+/** Topics a student completed per day over the last 7 days (IST calendar days). */
+export const getWeeklyTopicActivity = async (studentId) => {
+  const IST = 330 * 60 * 1000;
+  const DAY = 24 * 60 * 60 * 1000;
+  const todayIst = Math.floor((Date.now() + IST) / DAY) * DAY; // midnight IST, as UTC ms + IST
+  const start = new Date(todayIst - 6 * DAY - IST);
+  const rows = await DigitalHubChapterProgress.find(
+    { studentId: toObjectId(studentId), "topicCompletionLog.at": { $gte: start } },
+    { topicCompletionLog: 1 }
+  ).lean();
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(todayIst - (6 - i) * DAY);
+    return { date: d.toISOString().slice(0, 10), day: d.toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }), count: 0 };
+  });
+  rows.forEach((r) =>
+    (r.topicCompletionLog || []).forEach((e) => {
+      const t = new Date(e.at).getTime();
+      if (t < start.getTime()) return;
+      const idx = Math.floor((t + IST - (todayIst - 6 * DAY)) / DAY);
+      if (idx >= 0 && idx < 7) days[idx].count += 1;
+    })
+  );
+  return { days, total: days.reduce((s, d) => s + d.count, 0) };
 };

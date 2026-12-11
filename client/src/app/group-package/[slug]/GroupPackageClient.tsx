@@ -15,7 +15,12 @@ import Header from "../../components/Header";
 import CoursesSidebarMarquee from "../../../components/CoursesSidebarMarquee";
 import Footer from "../../components/Footer";
 import LoginModal from "../../components/LoginModal";
-import jsPDF from "jspdf";
+import {
+  PracticeTab,
+  SimulationsTab,
+  AssessmentTab,
+  outlinePdfUrl,
+} from "../../../components/course-outline/CourseOutlineTabs";
 import axios from "axios";
 import { useRouter } from "next/navigation";
 import { formatTextAsParagraphs } from "../../../lib/blogUtils";
@@ -88,9 +93,9 @@ export default function GroupPackageClient({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<number[]>([]);
-  const [activeTab, setActiveTab] = useState<"syllabus" | "pricing" | "certificate">(
-    "syllabus"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "syllabus" | "practice" | "simulations" | "certificate" | "pricing"
+  >("syllabus");
   const [student, setStudent] = useState<any>(null);
   const [showLogin, setShowLogin] = useState(false);
   const router = useRouter();
@@ -159,73 +164,13 @@ export default function GroupPackageClient({ slug }: { slug: string }) {
       ? pkg.totalRatings
       : 449;
 
-  const generatePDF = () => {
+  // Designed, always-current PDFs built by the server from the live content
+  // of every course in this package.
+  const downloadPdf = (doc: "syllabus" | "brochure") => {
     if (!pkg) return;
-    const doc = new jsPDF();
-    const PAGE_H = 297;
-    const MARGIN = 20;
-    const MAX_W = 170;
-    let y = MARGIN;
-
-    const checkPage = (needed: number) => {
-      if (y + needed > PAGE_H - MARGIN) {
-        doc.addPage();
-        y = MARGIN;
-      }
-    };
-
-    const writeLine = (text: string, x: number, size: number, lineH: number, font = "normal") => {
-      doc.setFontSize(size);
-      doc.setFont("helvetica", font);
-      const lines = doc.splitTextToSize(text, MAX_W - (x - MARGIN));
-      checkPage(lines.length * lineH);
-      doc.text(lines, x, y);
-      y += lines.length * lineH;
-    };
-
-    // Title
-    checkPage(12);
-    doc.setFontSize(18);
-    doc.setFont("helvetica", "bold");
-    doc.text(`${pkg.groupName} - Syllabus`, MARGIN, y);
-    y += 12;
-
-    // Description
-    const cleanDesc = (pkg.description || "").replace(/<[^>]*>/g, "").trim();
-    if (cleanDesc) {
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "normal");
-      const descLines = doc.splitTextToSize(cleanDesc, MAX_W);
-      checkPage(descLines.length * 5);
-      doc.text(descLines, MARGIN, y);
-      y += descLines.length * 5 + 8;
-    }
-
-    pkg.courseIds.forEach((c, idx) => {
-      // Course title
-      checkPage(10);
-      writeLine(`${idx + 1}. ${c.title}`, MARGIN, 13, 7, "bold");
-
-      // Duration / Level
-      writeLine(`Duration: ${c.duration || "N/A"}`, MARGIN, 10, 5);
-      writeLine(`Level: ${c.level || "N/A"}`, MARGIN, 10, 5);
-      y += 2;
-
-      if (c.chapters?.length) {
-        c.chapters.forEach((ch: any) => {
-          checkPage(6);
-          writeLine(`• ${ch.title}`, MARGIN + 6, 10, 5, "bold");
-          ch.topics?.forEach((t: any) => {
-            const txt = typeof t === "string" ? t : t?.title || "";
-            if (txt) writeLine(`- ${txt}`, MARGIN + 12, 9, 4);
-          });
-        });
-      }
-      y += 8;
-    });
-
-    doc.save(`${pkg.groupName.replace(/\s+/g, "_")}_Syllabus.pdf`);
+    window.location.href = outlinePdfUrl("group", pkg.slug || pkg._id, doc);
   };
+  const generatePDF = () => downloadPdf("syllabus");
 
   const handleEnroll = async (
     packageId: string,
@@ -323,54 +268,59 @@ export default function GroupPackageClient({ slug }: { slug: string }) {
 
               {/* Tabs */}
               <div className="mb-6 flex overflow-x-auto rounded-lg bg-gray-100 p-1">
-                <button
-                  onClick={() => setActiveTab("syllabus")}
-                  className={`flex-1 min-w-[100px] rounded-md py-2 text-sm font-medium ${
-                    activeTab === "syllabus"
-                      ? "bg-white text-green-600 shadow"
-                      : "text-gray-600 hover:text-gray-900"
-                  }`}
-                >
-                  Syllabus
-                </button>
-                <button
-                  onClick={() => setActiveTab("pricing")}
-                  className={`flex-1 min-w-[100px] rounded-md py-2 text-sm font-medium ${
-                    activeTab === "pricing"
-                      ? "bg-white text-green-600 shadow"
-                      : "text-gray-600 hover:text-gray-900"
-                  }`}
-                >
-                  Pricing
-                </button>
-                {(pkg.certificate?.image || pkg.certificate?.text) && (
+                {(
+                  [
+                    ["syllabus", "Syllabus"],
+                    ["practice", "Assignments & Case Studies"],
+                    ["simulations", "Simulations"],
+                    ["certificate", "Assessment & Certification"],
+                    ["pricing", "Pricing"],
+                  ] as const
+                ).map(([id, label]) => (
                   <button
-                    onClick={() => setActiveTab("certificate")}
-                    className={`flex-1 min-w-[100px] rounded-md py-2 text-sm font-medium ${
-                      activeTab === "certificate"
+                    key={id}
+                    onClick={() => setActiveTab(id)}
+                    className={`shrink-0 grow whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium ${
+                      activeTab === id
                         ? "bg-white text-green-600 shadow"
                         : "text-gray-600 hover:text-gray-900"
                     }`}
                   >
-                    Certificate
+                    {label}
                   </button>
-                )}
+                ))}
               </div>
+
+              {activeTab === "practice" && (
+                <PracticeTab kind="group" idOrSlug={pkg.slug || pkg._id} />
+              )}
+              {activeTab === "simulations" && (
+                <SimulationsTab kind="group" idOrSlug={pkg.slug || pkg._id} />
+              )}
 
               {/* --- Syllabus Tab --- */}
               {activeTab === "syllabus" && (
                 <>
-                  <div className="mb-4 flex items-center justify-between">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-lg font-bold text-transparent">
                       Package Syllabus
                     </h3>
-                    <button
-                      onClick={generatePDF}
-                      className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-                    >
-                      <Download className="h-4 w-4" />
-                      View full Syllabus
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => downloadPdf("brochure")}
+                        className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                      >
+                        <Download className="h-4 w-4" />
+                        Download Brochure
+                      </button>
+                      <button
+                        onClick={generatePDF}
+                        className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                      >
+                        <Download className="h-4 w-4" />
+                        View full Syllabus
+                      </button>
+                    </div>
                   </div>
 
                   {pkg.courseIds.map((course, i) => (
@@ -441,25 +391,10 @@ export default function GroupPackageClient({ slug }: { slug: string }) {
                 </>
               )}
 
-              {/* --- Certificate Tab --- */}
+              {/* --- Assessment & Certification Tab --- */}
               {activeTab === "certificate" && (
-                <div className="space-y-5">
-                  <h3 className="bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-lg font-bold text-transparent">
-                    Sample Certificate
-                  </h3>
-                  {pkg.certificate?.image && (
-                    <div className="relative overflow-hidden rounded-2xl border border-gray-200 shadow-lg">
-                      <img
-                        src={
-                          pkg.certificate.image.startsWith("http")
-                            ? pkg.certificate.image
-                            : `${SERVER_BASE}${pkg.certificate.image}`
-                        }
-                        alt="Sample Certificate"
-                        className="w-full object-contain"
-                      />
-                    </div>
-                  )}
+                <div className="space-y-4">
+                  <AssessmentTab kind="group" idOrSlug={pkg.slug || pkg._id} title={pkg.groupName} />
                   {pkg.certificate?.text && (
                     <p className="rounded-xl border border-green-100 bg-green-50 px-5 py-4 text-sm leading-relaxed text-gray-700">
                       {pkg.certificate.text}

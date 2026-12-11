@@ -69,6 +69,11 @@ export const getBatchWindowState = (courseAccess) => {
       phase = "preview";
     } else if (accessState === "expired") {
       phase = "expired";
+    } else if (accessState === "none") {
+      // "none" = this course has no batch rule for the student, so nothing is
+      // locked. (Falling through to batchWindowActive:false used to put such
+      // courses into "preview" and lock every topic after the first.)
+      phase = "active";
     } else if (typeof courseAccess?.batchWindowActive === "boolean") {
       phase = courseAccess.batchWindowActive ? "active" : "preview";
     } else if (typeof courseAccess?.batchPreviewOnly === "boolean") {

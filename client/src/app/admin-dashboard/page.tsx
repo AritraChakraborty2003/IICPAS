@@ -16,7 +16,7 @@ import ManageMetaTags from "./Course/ManageMetaTags";
 import BlogComponent from "./BlogComponent";
 import BrochureTab from "./BrochureTab";
 import CollegeTab from "./CollegeTab";
-import CalendarTab from "./CalendarTab";
+import InstituteCalendarAdmin from "./InstituteCalendarAdmin";
 import AboutUsTab from "./AboutUsTab";
 import AboutUsSectionTab from "./AboutUsSectionTab";
 import JoinLiveSectionTab from "./JoinLiveSectionTab";
@@ -850,7 +850,7 @@ function AdminDashboardContent() {
         ) : activeTab === "support" ? (
           <TicketTab viewerType="admin" />
         ) : activeTab === "calendar" ? (
-          <CalendarTab />
+          <InstituteCalendarAdmin />
         ) : activeTab === "companies" ? (
           <CompanyTab />
         ) : activeTab === "meta" ? (

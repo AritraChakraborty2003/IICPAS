@@ -14,26 +14,90 @@ const CERT_RE = /^[A-Z0-9-]{6,40}$/;
 const fail = (status, code, message) => { throw new ExamError(status, code, message); };
 const clean = (value, max = 120) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
+const FA_CHAPTER_RE = /final\s*assessment/i;
+
+/**
+ * Course-wise record for the verify page: chapters / topics in the course,
+ * how many topics this student completed, and the Final Assessment result.
+ * Never throws (verify must keep working even if a model is missing).
+ */
+async function courseRecord(course, studentId) {
+  const out = {
+    courseId: String(course._id),
+    title: course.title,
+    category: course.category || '',
+    level: course.level || '',
+    chapters: 0,
+    topics: 0,
+    topicsCompleted: null,
+    exam: null,
+  };
+  try {
+    const Chapter = config.getModel('Chapter');
+    const chapters = await Chapter.find({ _id: { $in: course.chapters || [] } }).select('title topics status').lean();
+    const live = chapters.filter((ch) => ch && String(ch.status || '').toLowerCase() !== 'inactive' && !FA_CHAPTER_RE.test(ch.title || ''));
+    out.chapters = live.length;
+    const topicIds = new Set();
+    live.forEach((ch) => (ch.topics || []).forEach((t) => topicIds.add(String(t))));
+    out.topics = topicIds.size;
+    if (studentId && /^[a-f0-9]{24}$/i.test(String(studentId))) {
+      try {
+        const Progress = config.getModel('DigitalHubChapterProgress');
+        const rows = await Progress.find({ studentId, courseId: course._id }).select('topicCompletion').lean();
+        const done = new Set();
+        rows.forEach((r) => (r.topicCompletion || []).forEach((t) => topicIds.has(String(t)) && done.add(String(t))));
+        out.topicsCompleted = done.size;
+      } catch (_) { /* progress model not available */ }
+      const cert = await Certificate.findOne({ studentId: String(studentId), courseId: String(course._id), status: 'valid' })
+        .sort({ issuedAt: -1 })
+        .select('certNo level score levelsCleared issuedAt')
+        .lean();
+      if (cert) {
+        const best = (cert.levelsCleared || []).reduce((a, l) => (!a || l.level > a.level ? l : a), null);
+        out.exam = {
+          passed: true,
+          certNo: cert.certNo,
+          level: best ? best.level : cert.level,
+          score: best && best.score != null ? best.score : cert.score,
+          passedAt: (best && best.passedAt) || cert.issuedAt,
+        };
+      } else {
+        out.exam = { passed: false };
+      }
+    }
+  } catch (_) { /* keep partial record */ }
+  return out;
+}
+
 /** Course category + course level for the verify page (read from the course record). */
 async function courseFacts(certNo) {
   try {
     const row =
-      (await Certificate.findOne({ certNo }).select('courseId').lean()) ||
-      (await require('../models/CompletionCertificate').findOne({ certNo }).select('courseId').lean()); // eslint-disable-line global-require
+      (await Certificate.findOne({ certNo }).select('courseId studentId').lean()) ||
+      (await require('../models/CompletionCertificate').findOne({ certNo }).select('courseId studentId').lean()); // eslint-disable-line global-require
     if (!row || !/^[a-f0-9]{24}$/i.test(String(row.courseId))) return {};
     const Course = config.getModel(config.course.modelName);
-    const course = await Course.findById(row.courseId).select('category level').lean();
-    if (course) return { courseCategory: course.category || '', courseLevel: course.level || '' };
+    const course = await Course.findById(row.courseId).select('title category level chapters').lean();
+    if (course) {
+      const record = await courseRecord(course, row.studentId);
+      return {
+        courseCategory: course.category || '',
+        courseLevel: course.level || '',
+        courseRecord: { chapters: record.chapters, topics: record.topics, topicsCompleted: record.topicsCompleted },
+      };
+    }
     // Group / combo package certificate (e.g. CCA Level 1 & 2): list the courses it covers
     const GroupPricing = config.getModel('GroupPricing');
-    const pkg = await GroupPricing.findById(row.courseId).populate('courseIds', 'title category level').lean();
+    const pkg = await GroupPricing.findById(row.courseId).populate('courseIds', 'title category level chapters').lean();
     if (!pkg) return {};
     const courses = (pkg.courseIds || []).filter((c) => c && c.title);
     const levels = [...new Set(courses.map((c) => c.level).filter(Boolean))];
     const categories = [...new Set(courses.map((c) => c.category).filter(Boolean))];
+    const breakdown = await Promise.all(courses.map((c) => courseRecord(c, row.studentId)));
     return {
       isPackage: true,
       coursesIncluded: courses.map((c) => c.title),
+      courseBreakdown: breakdown,
       courseCategory: categories.join(', '),
       courseLevel: levels.join(', '),
     };

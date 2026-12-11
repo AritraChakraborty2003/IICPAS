@@ -1,5 +1,6 @@
 "use client";
 
+import { markAttendance } from "../../lib/markAttendance";
 import { useState, useEffect } from "react";
 import axios from "axios";
 import {
@@ -122,8 +123,9 @@ export default function RecordedSessionTab({
     });
   };
 
-  const handleWatchSession = (link) => {
+  const handleWatchSession = (link, sessionId) => {
     if (!link) return;
+    markAttendance(sessionId, "recorded", "session");
     window.open(link, "_blank", "noopener,noreferrer");
   };
 
@@ -226,7 +228,7 @@ export default function RecordedSessionTab({
                     </div>
                   ) : session.link && session.link.trim() !== "" ? (
                     <button
-                      onClick={() => handleWatchSession(session.link)}
+                      onClick={() => handleWatchSession(session.link, session._id)}
                       className="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white px-6 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2"
                     >
                       <PlayCircleIcon className="w-4 h-4" />

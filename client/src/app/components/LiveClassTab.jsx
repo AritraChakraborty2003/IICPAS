@@ -1,5 +1,6 @@
 "use client";
 
+import { markAttendance } from "../../lib/markAttendance";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useRouter } from "next/navigation";
@@ -330,6 +331,7 @@ export default function LiveClassTab({
 
   const handleOpenSession = (session) => {
     if (!session?.link) return;
+    markAttendance(session._id, "live", "session");
     if (session.link.startsWith("http")) {
       window.open(session.link, "_blank", "noopener,noreferrer");
       return;

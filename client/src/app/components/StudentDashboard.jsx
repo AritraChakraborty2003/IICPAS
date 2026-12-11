@@ -24,6 +24,8 @@ import {
   FaChevronLeft,
   FaChevronRight,
   FaFileAlt,
+  FaCalendarAlt,
+  FaThLarge,
 } from "react-icons/fa";
 import toast from "react-hot-toast";
 
@@ -42,6 +44,10 @@ import TestimonialTab from "./TestimonialTab";
 import StudentInvoicesTab from "./StudentInvoicesTab";
 import StudentBookingsTab from "./StudentBookingsTab";
 import ReferAndEarnTab from "./ReferAndEarnTab";
+import StudentCalendar from "../../components/calendar/StudentCalendar";
+import NotificationBell from "../../components/calendar/NotificationBell";
+import StudentHome from "../../components/student-dashboard/StudentHome";
+import { T as THEME } from "../../components/student-dashboard/theme";
 import { useAuthHeartbeat } from "../../lib/useAuthHeartbeat";
 import { useStudentAutoLogout } from "../../hooks/useStudentAutoLogout";
 
@@ -51,7 +57,7 @@ function StudentDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mounted, setMounted] = useState(false);
-  const [activeTab, setActiveTab] = useState("courses"); // Default to Courses
+  const [activeTab, setActiveTab] = useState("dashboard"); // Default to the Dashboard home
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [student, setStudent] = useState(null);
   const [studentCoins, setStudentCoins] = useState(0);
@@ -120,11 +126,14 @@ function StudentDashboardContent() {
   // Sidebar tabs
   const liveClassEnabled = student?.liveClassAccessEnabled !== false;
   const tabs = [
+    { id: "dashboard", icon: <FaThLarge />, label: "Dashboard" },
     { id: "courses", icon: <FaBook />, label: "Courses" },
     { id: "revision", icon: <FaBook />, label: "Final Assessment" },
     { id: "live", icon: <FaVideo />, label: "Live Session", dot: true },
     ...(liveClassEnabled ? [{ id: "live-class", icon: <FaPlay />, label: "Live Class", dot: true }] : []),
+    ...(liveClassEnabled ? [{ id: "recorded-class", icon: <FaPlay />, label: "Recorded Class" }] : []),
     { id: "recorded", icon: <FaPlay />, label: "Recorded Sessions", dot: true },
+    { id: "calendar", icon: <FaCalendarAlt />, label: "My Calendar" },
     { id: "news", icon: <FaNewspaper />, label: "News" },
     { id: "testimonial", icon: <FaQuoteLeft />, label: "Testimonial" },
     { id: "my-payments", icon: <FaWallet />, label: "My Payments" },
@@ -149,10 +158,13 @@ function StudentDashboardContent() {
     if (
       tab &&
       [
+        "dashboard",
         "courses",
         "revision",
         "live",
         "live-class",
+        "recorded-class",
+        "calendar",
         "recorded",
         "news",
         "testimonial",
@@ -302,6 +314,8 @@ function StudentDashboardContent() {
   // Tab rendering with memoization to prevent re-renders
   const renderTabContent = useMemo(() => {
     switch (activeTab) {
+      case "dashboard":
+        return <StudentHome student={student} onOpenTab={(t) => setActiveTab(t)} />;
       case "courses":
         return <CoursesTab />;
       case "revision":
@@ -314,6 +328,8 @@ function StudentDashboardContent() {
         return <RecordedClassListTab student={student} />;
       case "recorded":
         return <RecordedSessionTab />;
+      case "calendar":
+        return <StudentCalendar studentId={student?._id} />;
       case "news":
         return <NewsTab />;
       case "profile":
@@ -374,7 +390,7 @@ function StudentDashboardContent() {
             } rounded-lg shadow-lg`}
           >
             <img
-              src="/images/logo.png"
+              src="/images/iicpa-logo-hd.png"
               alt="IICPA Institute"
               className={`${
                 sidebarCollapsed ? "h-8" : "h-12"
@@ -389,7 +405,8 @@ function StudentDashboardContent() {
               router.push("/digital-hub");
               setIsDrawerOpen(false);
             }}
-            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:from-blue-700 hover:to-blue-800"
+            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold shadow-md transition hover:brightness-105"
+            style={{ background: `linear-gradient(90deg, ${THEME.btnFrom}, ${THEME.btnTo})`, color: THEME.btnText }}
           >
             <FaBook />
             <span>Digital Hub</span>
@@ -437,7 +454,8 @@ function StudentDashboardContent() {
                 router.push("/digital-hub");
                 setIsDrawerOpen(false);
               }}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition hover:bg-blue-700"
+              className="flex h-10 w-10 items-center justify-center rounded-full shadow-md transition hover:brightness-105"
+              style={{ background: THEME.btnTo, color: THEME.btnText }}
               title="Digital Hub"
               aria-label="Digital Hub"
             >
@@ -484,7 +502,8 @@ function StudentDashboardContent() {
       <aside
         className={`hidden lg:block ${
           sidebarCollapsed ? "w-16" : "w-64"
-        } h-screen sticky top-0 bg-gradient-to-b from-blue-100 to-blue-200 border-r border-blue-300 rounded-r-2xl shadow-xl overflow-visible z-30 transition-all duration-300 relative shrink-0`}
+        } h-screen sticky top-0 rounded-r-2xl shadow-xl overflow-visible z-30 transition-all duration-300 relative shrink-0`}
+        style={{ background: `linear-gradient(180deg, ${THEME.sbFrom}, ${THEME.sbTo})` }}
       >
         <div className="h-full overflow-y-auto overflow-x-hidden custom-scrollbar rounded-r-2xl">
           <SidebarContent />
@@ -510,15 +529,16 @@ function StudentDashboardContent() {
           enableOverlay={true}
           lockBackgroundScroll={true}
         >
-          <div className="h-full">
+          <div className="h-full" style={{ background: `linear-gradient(180deg, ${THEME.sbFrom}, ${THEME.sbTo})` }}>
             <SidebarContent />
           </div>
         </Drawer>
       )}
       {/* Main Content */}
-      <main className="main-content flex-1 min-w-0 bg-[#f5f6fa] min-h-screen overflow-x-hidden thin-scrollbar">
+      <main className="main-content flex-1 min-w-0 min-h-screen overflow-x-hidden thin-scrollbar"
+        style={{ background: THEME.pageBg }}>
         {/* Fixed Header */}
-        <div className="sticky top-0 z-40 bg-[#f5f6fa] border-b border-gray-200 p-2 md:p-3">
+        <div className="sticky top-0 z-40 border-b border-gray-200 p-2 md:p-3" style={{ background: THEME.pageBg }}>
           <div className="flex justify-between items-center">
             <button
               className="lg:hidden p-2 bg-gray-100 rounded hover:bg-gray-200 transition-colors"
@@ -532,6 +552,10 @@ function StudentDashboardContent() {
               className="w-full md:w-1/2 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
             <div className="flex items-center gap-2 md:gap-3 ml-4">
+              <NotificationBell
+                studentId={student?._id}
+                onOpenCalendar={() => handleTabSelect("calendar")}
+              />
               {/* Mobile coins button */}
               <button
                 type="button"
@@ -552,10 +576,11 @@ function StudentDashboardContent() {
               <div className="hidden md:flex items-center gap-3">
                 {student?.name ? (
                   <div
-                    className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-1.5 text-sm font-semibold text-blue-700"
+                    className="inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold"
+                    style={{ background: THEME.pillBg, borderColor: THEME.pillBorder, color: THEME.pillText }}
                     title={student.name}
                   >
-                    <FaUser className="text-blue-600" />
+                    <FaUser />
                     <span>Hi, {student.name}</span>
                   </div>
                 ) : null}
@@ -598,7 +623,8 @@ function StudentDashboardContent() {
       <div className="fixed bottom-8 right-8 z-50">
         <button
           onClick={() => setShowTicketModal(true)}
-          className="bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-105"
+          className="text-white p-4 rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-105"
+          style={{ background: THEME.hero }}
           title="Submit a Ticket"
         >
           <FaHeadset size={24} />
@@ -721,17 +747,20 @@ function NavItem({
     <button
       onClick={onClick}
       className={`flex items-center ${collapsed ? "justify-center" : "gap-3"} ${
-        collapsed ? "px-2 py-3" : "px-4 py-3"
-      } rounded-lg w-full text-left mb-2 transition-all duration-200 group relative ${
-        active
-          ? "bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold shadow-md"
-          : "hover:bg-blue-50 text-gray-700 hover:text-blue-700"
+        collapsed ? "px-2 py-3" : "px-4 py-2.5"
+      } rounded-lg w-full text-left mb-1.5 transition-all duration-200 group relative ${
+        active ? "font-semibold shadow-md" : "hover:bg-white/10"
       }`}
+      style={
+        active
+          ? { background: `linear-gradient(90deg, ${THEME.actFrom}, ${THEME.actTo})`, color: THEME.actText }
+          : { color: THEME.menuText }
+      }
       title={collapsed ? label : ""}
     >
       <span
         className={`${collapsed ? "text-xl" : "text-lg"} relative ${
-          active ? "text-white" : "text-blue-500"
+          active ? "" : "opacity-90"
         }`}
       >
         {icon}

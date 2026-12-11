@@ -37,6 +37,14 @@ const digitalHubChapterProgressSchema = new mongoose.Schema(
         type: mongoose.Schema.Types.ObjectId,
       },
     ],
+    // When each topic was first completed (dashboard "Topics completed this week")
+    topicCompletionLog: [
+      {
+        _id: false,
+        topicId: { type: mongoose.Schema.Types.ObjectId, ref: "Topic" },
+        at: { type: Date, default: Date.now },
+      },
+    ],
     chapterCompleted: {
       type: Boolean,
       default: false,

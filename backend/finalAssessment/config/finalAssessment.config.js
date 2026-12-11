@@ -369,13 +369,22 @@ const config = {
   /* ------------------------------------------------------------------ */
   /* 7. Email                                                             */
   /* ------------------------------------------------------------------ */
+  // If no SMTP_* settings are given, the certificate mail uses the same Gmail
+  // account as the rest of the portal (EMAIL_USER / EMAIL_PASS), so it works on
+  // the live server without extra settings.
   mail: {
-    host: env('SMTP_HOST', ''),
-    port: envInt('SMTP_PORT', 587),
-    secure: envBool('SMTP_SECURE', false), // true for port 465
-    user: env('SMTP_USER', ''),
-    pass: env('SMTP_PASS', ''),
-    from: env('MAIL_FROM', 'IICPA Certificates <certificates@iicpa.in>'),
+    host: env('SMTP_HOST', process.env.EMAIL_USER ? 'smtp.gmail.com' : ''),
+    port: envInt('SMTP_PORT', process.env.SMTP_HOST ? 587 : 465),
+    secure: envBool('SMTP_SECURE', !process.env.SMTP_HOST), // true for port 465
+    user: env('SMTP_USER', process.env.EMAIL_USER || ''),
+    pass: env('SMTP_PASS', process.env.EMAIL_PASS || ''),
+    // Gmail only sends "from" the signed-in account, so default to it.
+    from: env(
+      'MAIL_FROM',
+      process.env.EMAIL_USER && !process.env.SMTP_HOST
+        ? `IICPA Private Limited <${process.env.EMAIL_USER}>`
+        : 'IICPA Certificates <certificates@iicpa.in>'
+    ),
     replyTo: env('MAIL_REPLY_TO', ''),
     bcc: env('MAIL_BCC', ''), // optional office copy
     maxAttempts: 4,
