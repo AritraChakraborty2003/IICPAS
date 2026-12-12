@@ -17,10 +17,15 @@ import {
 import Header from "../../components/Header";
 import Footer from "../../components/Footer";
 import LoginModal from "../../components/LoginModal";
-import jsPDF from "jspdf";
 import CoursesSidebarMarquee from "@/components/CoursesSidebarMarquee";
 
 import LiveSchedule from "../../components/LiveSchedule";
+import {
+  PracticeTab,
+  SimulationsTab,
+  AssessmentTab,
+  outlinePdfUrl,
+} from "@/components/course-outline/CourseOutlineTabs";
 import { useCart } from "../../../hooks/useCart";
 
 import axios from "axios";
@@ -210,225 +215,15 @@ export default function CourseDetailClient({
     );
   };
 
-  const generateBrochurePDF = async () => {
-    try {
-      // A manually uploaded brochure file takes precedence over the page builder
-      try {
-        const manualRes = await axios.get(`${API_BASE}/api/brochures/manual/course/${course._id || courseId}`);
-        const manual = manualRes.data?.data;
-        if (manual?.fileUrl) {
-          window.open(manual.fileUrl, "_blank", "noopener,noreferrer");
-          return;
-        }
-      } catch { /* no manual brochure — fall back to generated PDF */ }
-
-      const res = await axios.get(`${API_BASE}/api/brochures/course/${course._id || courseId}`);
-      const brochure = res.data?.data;
-      if (!brochure) { alert("No brochure available for this course yet."); return; }
-
-      const { jsPDF: JsPDF } = await import("jspdf");
-      const doc = new JsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-      const W = 297, H = 210;
-
-      const hexToRgb = (hex: string) => {
-        const clean = (hex || "#ffffff").replace("#", "").padEnd(6, "0");
-        return {
-          r: parseInt(clean.slice(0, 2), 16) || 0,
-          g: parseInt(clean.slice(2, 4), 16) || 0,
-          b: parseInt(clean.slice(4, 6), 16) || 0,
-        };
-      };
-
-      // Fetch image via backend proxy (avoids all CORS issues — reads from disk)
-      const proxyImage = async (url: string): Promise<string> => {
-        if (!url) return "";
-        if (url.startsWith("data:")) return url;
-        try {
-          const r = await axios.get(
-            `${API_BASE}/api/brochures/image-proxy?url=${encodeURIComponent(url)}`
-          );
-          return r.data?.base64 || "";
-        } catch { return ""; }
-      };
-
-      // Canvas in editor is fixed at 830px wide — scale to A4 landscape 297mm
-      const CANVAS_W = 830;
-      const SCALE = W / CANVAS_W;
-
-      // Parse inline-colored spans from execCommand HTML into segments
-      type TextSegment = { text: string; color: string; bold: boolean; size: number };
-      const parseHtmlSegments = (html: string, defaultColor: string, defaultBold: boolean, defaultSize: number): TextSegment[] => {
-        const segments: TextSegment[] = [];
-        const div = document.createElement("div");
-        div.innerHTML = html;
-        const walk = (node: Node, color: string, bold: boolean, size: number) => {
-          if (node.nodeType === Node.TEXT_NODE) {
-            const t = (node.textContent || "").replace(/ /g, " ");
-            if (t) segments.push({ text: t, color, bold, size });
-          } else if (node.nodeType === Node.ELEMENT_NODE) {
-            const el = node as HTMLElement;
-            const tag = el.tagName.toLowerCase();
-            if (tag === "br") { segments.push({ text: "\n", color, bold, size }); return; }
-            let c = el.style.color || color;
-            // parse rgb(r,g,b) → hex
-            const rgbMatch = c.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
-            if (rgbMatch) {
-              c = "#" + [rgbMatch[1], rgbMatch[2], rgbMatch[3]].map((n) => parseInt(n).toString(16).padStart(2, "0")).join("");
-            }
-            const b = bold || tag === "b" || tag === "strong" || el.style.fontWeight === "bold";
-            const fsMatch = el.style.fontSize?.match(/(\d+)/);
-            const s = fsMatch ? parseInt(fsMatch[1]) : size;
-            if (tag === "p" && segments.length > 0) segments.push({ text: "\n", color: c, bold: b, size: s });
-            el.childNodes.forEach((child) => walk(child, c, b, s));
-          }
-        };
-        div.childNodes.forEach((n) => walk(n, defaultColor, defaultBold, defaultSize));
-        return segments.length ? segments : [{ text: div.innerText || "", color: defaultColor, bold: defaultBold, size: defaultSize }];
-      };
-
-      const renderPage = async (pageData: any, isFirst: boolean) => {
-        if (!isFirst) doc.addPage();
-
-        // Background color fill
-        const bg = hexToRgb(pageData.backgroundColor || "#ffffff");
-        doc.setFillColor(bg.r, bg.g, bg.b);
-        doc.rect(0, 0, W, H, "F");
-
-        // Background image (full page)
-        if (pageData.backgroundImage) {
-          const b64 = await proxyImage(pageData.backgroundImage);
-          if (b64) {
-            const fmt = b64.includes("image/png") ? "PNG" : "JPEG";
-            try { doc.addImage(b64, fmt, 0, 0, W, H); } catch { /* skip bad image */ }
-          }
-        }
-
-        // Overlay images — x/y/width/height are in editor canvas pixels (830px wide)
-        for (const ov of (pageData.overlayImages || [])) {
-          if (!ov.url) continue;
-          const b64 = await proxyImage(ov.url);
-          if (b64) {
-            const fmt = b64.includes("image/png") ? "PNG" : "JPEG";
-            try {
-              doc.addImage(b64, fmt, ov.x * SCALE, ov.y * SCALE, ov.width * SCALE, ov.height * SCALE);
-            } catch { /* skip */ }
-          }
-        }
-
-        // Text content — honour per-span colors and font sizes from execCommand
-        if (pageData.content) {
-          const defaultColor = pageData.textColor || "#1a1a1a";
-          const defaultBold = !!pageData.textBold;
-          const defaultSize = pageData.textSize || 14;
-          const segments = parseHtmlSegments(pageData.content, defaultColor, defaultBold, defaultSize);
-          const x = Math.max(5, (pageData.textX ?? 24) * SCALE);
-          let y = Math.max(10, (pageData.textY ?? 24) * SCALE);
-          const lineH = (defaultSize * SCALE) * 1.4;
-
-          let lineBuffer: TextSegment[] = [];
-          const flushLine = () => {
-            if (!lineBuffer.length) return;
-            let cx = x;
-            for (const seg of lineBuffer) {
-              const tc = hexToRgb(seg.color);
-              doc.setTextColor(tc.r, tc.g, tc.b);
-              const sz = Math.max(6, Math.min(seg.size, 48));
-              doc.setFontSize(sz);
-              doc.setFont("helvetica", seg.bold ? "bold" : "normal");
-              doc.text(seg.text, cx, y);
-              cx += doc.getTextWidth(seg.text);
-            }
-            y += lineH;
-            lineBuffer = [];
-          };
-
-          for (const seg of segments) {
-            if (seg.text === "\n") { flushLine(); continue; }
-            // Split on embedded newlines
-            const parts = seg.text.split("\n");
-            for (let i = 0; i < parts.length; i++) {
-              if (i > 0) flushLine();
-              if (parts[i]) lineBuffer.push({ ...seg, text: parts[i] });
-            }
-          }
-          flushLine();
-        }
-      };
-
-      await renderPage(brochure.coverPage, true);
-      for (const pg of (brochure.pages || [])) {
-        await renderPage(pg, false);
-      }
-
-      doc.save(`${(course.title || "Brochure").replace(/\s+/g, "_")}_Brochure.pdf`);
-    } catch (err: any) {
-      alert("Failed to generate brochure: " + (err?.message || "Unknown error"));
-    }
+  // Designed, always-current PDFs built by the server from the live course
+  // content (chapters, topics, case studies, simulations, exam rules).
+  const outlineKey = String(course.slug || course._id || courseId);
+  const generateBrochurePDF = () => {
+    window.location.href = outlinePdfUrl("course", outlineKey, "brochure");
   };
 
   const generateSyllabusPDF = () => {
-    const doc = new jsPDF();
-    const PAGE_H = 297;
-    const MARGIN = 20;
-    const MAX_W = 170;
-    let y = MARGIN;
-
-    const checkPage = (needed: number) => {
-      if (y + needed > PAGE_H - MARGIN) { doc.addPage(); y = MARGIN; }
-    };
-
-    const writeLine = (text: string, x: number, size: number, lineH: number, font = "normal") => {
-      doc.setFontSize(size);
-      doc.setFont("helvetica", font);
-      const lines = doc.splitTextToSize(text, MAX_W - (x - MARGIN));
-      checkPage(lines.length * lineH);
-      doc.text(lines, x, y);
-      y += lines.length * lineH;
-    };
-
-    writeLine("Course Syllabus", MARGIN, 20, 10, "bold");
-    y += 2;
-    writeLine(course.title || "Course Details", MARGIN, 16, 9, "bold");
-    y += 6;
-
-    if (course.description) {
-      const clean = course.description.replace(/<[^>]*>/g, "").trim();
-      if (clean) { writeLine(clean, MARGIN, 11, 6); y += 6; }
-    }
-
-    writeLine("Course Information:", MARGIN, 13, 7, "bold");
-    writeLine(`Duration: ${course.duration || "N/A"}`, MARGIN, 11, 6);
-    writeLine(`Level: ${course.level || "N/A"}`, MARGIN, 11, 6);
-    writeLine(`Price: Rs. ${course.price || "N/A"}`, MARGIN, 11, 6);
-    y += 8;
-
-    const renderChapters = (chapters: any[]) => {
-      checkPage(10);
-      writeLine("Detailed Syllabus:", MARGIN, 13, 7, "bold");
-      y += 2;
-      chapters.forEach((chapter: any, index: number) => {
-        checkPage(8);
-        writeLine(`${index + 1}. ${chapter.title}`, MARGIN, 12, 6, "bold");
-        if (chapter.topics?.length) {
-          chapter.topics.forEach((topic: any) => {
-            const txt = typeof topic === "string" ? topic : topic?.title || "";
-            if (txt) writeLine(`• ${txt}`, MARGIN + 8, 10, 5);
-          });
-        }
-        y += 3;
-      });
-    };
-
-    if (course.chapters?.length) {
-      renderChapters(course.chapters);
-    } else if (course.syllabus?.length) {
-      renderChapters(course.syllabus.map((ch: any) => ({
-        ...ch,
-        topics: ch.topics?.map((t: string) => ({ title: t })),
-      })));
-    }
-
-    doc.save(`${(course.title || "Course").replace(/\s+/g, "_")}_Syllabus.pdf`);
+    window.location.href = outlinePdfUrl("course", outlineKey, "syllabus");
   };
 
   // Dynamic tabs based on course data
@@ -436,7 +231,11 @@ export default function CourseDetailClient({
     { id: "syllabus", label: course?.tabs?.syllabus?.label || "Syllabus" },
     {
       id: "case-studies",
-      label: course?.tabs?.assignment?.label || "Assignment",
+      label:
+        course?.tabs?.assignment?.label &&
+        course.tabs.assignment.label.trim().toLowerCase() !== "assignment"
+          ? course.tabs.assignment.label
+          : "Assignments & Case Studies",
     },
     {
       id: "exam",
@@ -446,7 +245,14 @@ export default function CourseDetailClient({
       id: "schedule",
       label: course?.tabs?.schedule?.label || "Live Schedule +",
     },
-    { id: "simulation", label: course?.tabs?.simulator?.label || "Simulator" },
+    {
+      id: "simulation",
+      label:
+        course?.tabs?.simulator?.label &&
+        course.tabs.simulator.label.trim().toLowerCase() !== "simulator"
+          ? course.tabs.simulator.label
+          : "Simulations",
+    },
   ];
 
   return (
@@ -521,7 +327,7 @@ export default function CourseDetailClient({
 
                 {/* Tabs */}
                 <div className="border-b-2 border-gray-200 mb-8">
-                  <nav className="-mb-px flex space-x-4">
+                  <nav className="-mb-px flex space-x-4 overflow-x-auto">
                     {tabs.map((tab) => (
                       <button
                         key={tab.id}
@@ -673,35 +479,11 @@ export default function CourseDetailClient({
                 )}
 
                 {activeTab === "case-studies" && (
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-900 mb-4">
-                      Assignment
-                    </h3>
-                    <div
-                      className="text-sm text-gray-600"
-                      dangerouslySetInnerHTML={{
-                        __html:
-                          course.assignment ||
-                          "Practical assignments will be available here.",
-                      }}
-                    />
-                  </div>
+                  <PracticeTab kind="course" idOrSlug={outlineKey} />
                 )}
 
                 {activeTab === "exam" && (
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-900 mb-4">
-                      Assessment & Certificates
-                    </h3>
-                    <div
-                      className="text-sm text-gray-600"
-                      dangerouslySetInnerHTML={{
-                        __html:
-                          course.examCert ||
-                          "Assessment details and certificate information will be available here.",
-                      }}
-                    />
-                  </div>
+                  <AssessmentTab kind="course" idOrSlug={outlineKey} title={course.title || ""} />
                 )}
 
                 {activeTab === "schedule" && (
@@ -715,44 +497,7 @@ export default function CourseDetailClient({
                 )}
 
                 {activeTab === "simulation" && (
-                  <div>
-                    <div className="text-center py-12">
-                      <div className="bg-white rounded-lg shadow-lg p-8 max-w-md mx-auto">
-                        <div className="mb-6">
-                          <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <svg
-                              className="w-8 h-8 text-green-600"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M14.828 14.828a4 4 0 01-5.656 0M9 10h1m4 0h1m-6 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                              />
-                            </svg>
-                          </div>
-                          <h3 className="text-xl font-bold text-gray-900 mb-2">
-                            Access Simulator
-                          </h3>
-                          <p className="text-gray-600 mb-6">
-                            Experience our interactive simulator through the
-                            Demo Digital Hub
-                          </p>
-                        </div>
-                        <button
-                          onClick={() =>
-                            (window.location.href = "/demo-digital-hub")
-                          }
-                          className="w-full bg-green-600 text-white py-3 px-6 rounded-lg hover:bg-green-700 transition-colors font-medium"
-                        >
-                          Go to Demo Digital Hub
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                  <SimulationsTab kind="course" idOrSlug={outlineKey} />
                 )}
               </motion.div>
             </div>

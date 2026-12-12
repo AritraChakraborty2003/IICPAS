@@ -42,6 +42,7 @@ import {
 } from "../services/batchAssignmentService.js";
 import {
   getDigitalHubCourseProgress,
+  getWeeklyTopicActivity,
   markDigitalHubCompletion,
 } from "../services/digitalHubProgressService.js";
 import {
@@ -165,8 +166,37 @@ const getLoginOtpEntry = (identifier) => {
   return entry;
 };
 
-const findStudentByIdentifier = (identifier, isEmail) =>
-  Student.findOne(isEmail ? { email: identifier } : { phone: identifier });
+// Phone numbers are stored in different formats (new sign-ups "91XXXXXXXXXX",
+// older / admin-created accounts often just "XXXXXXXXXX" or "+91 XXXXX XXXXX"),
+// so a phone login matches every common format of the same number.
+const phoneVariants = (phone) => {
+  const digits = String(phone || "").replace(/\D/g, "");
+  const last10 = digits.slice(-10);
+  if (last10.length !== 10) return [String(phone)];
+  return [
+    ...new Set([
+      String(phone),
+      digits,
+      last10,
+      `91${last10}`,
+      `+91${last10}`,
+      `+91 ${last10}`,
+      `0${last10}`,
+      `+91 ${last10.slice(0, 5)} ${last10.slice(5)}`,
+      `${last10.slice(0, 5)} ${last10.slice(5)}`,
+    ]),
+  ];
+};
+
+const findStudentByIdentifier = async (identifier, isEmail) => {
+  if (isEmail) return Student.findOne({ email: identifier });
+  const variants = phoneVariants(identifier);
+  // prefer the exact (normalised) match, then any other stored format
+  return (
+    (await Student.findOne({ phone: identifier })) ||
+    Student.findOne({ phone: { $in: variants } })
+  );
+};
 
 const sendHomepageGateOtp = async (phone) => {
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -1639,6 +1669,20 @@ router.get(
     }
   }
 );
+
+// Dashboard: topics completed per day over the last 7 days
+router.get("/:id/weekly-activity", isStudent, async (req, res) => {
+  try {
+    if (!ensureAuthorizedStudent(req, res)) return;
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid student ID format" });
+    }
+    return res.json({ success: true, ...(await getWeeklyTopicActivity(req.params.id)) });
+  } catch (error) {
+    console.error("Error fetching weekly activity:", error);
+    return res.status(500).json({ message: "Failed to fetch weekly activity" });
+  }
+});
 
 router.get("/:id/digital-hub-progress/:courseId", isStudent, async (req, res) => {
   try {

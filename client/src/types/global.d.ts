@@ -1,5 +1,11 @@
 // Global type declarations to help TypeScript recognize modules
 declare module "lucide-react" {
+  export const ChevronLeft: React.ComponentType<any>;
+  export const CalendarDays: React.ComponentType<any>;
+  export const Columns3: React.ComponentType<any>;
+  export const ClipboardList: React.ComponentType<any>;
+  export const MonitorPlay: React.ComponentType<any>;
+  export const ShieldCheck: React.ComponentType<any>;
   export const Play: React.ComponentType<any>;
   export const Download: React.ComponentType<any>;
   export const Star: React.ComponentType<any>;

@@ -1,4 +1,7 @@
 "use client";
+import StableHtml from "../../components/StableHtml";
+import { canSpeak, speak, stopSpeaking, pauseSpeaking, resumeSpeaking } from "../../lib/speech";
+import { markAttendance } from "../../lib/markAttendance";
 import React, {
   useState,
   useEffect,
@@ -1248,6 +1251,10 @@ export default function DigitalHubClient({
   const [isTranslateReady, setIsTranslateReady] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [tourStepIndex, setTourStepIndex] = useState(0);
+  // Voice: tour narration (speaker on by default, remembered) and topic read-aloud
+  const [tourVoiceOn, setTourVoiceOn] = useState(true);
+  const [listenState, setListenState] = useState<"idle" | "playing" | "paused">("idle");
+  const [speechSupported, setSpeechSupported] = useState(false);
   const [tourReady, setTourReady] = useState(false);
   const [tourSidebarWasAutoOpened, setTourSidebarWasAutoOpened] =
     useState(false);
@@ -1636,6 +1643,71 @@ export default function DigitalHubClient({
     },
     [markTourSeen, restoreTourSidebarState],
   );
+
+  useEffect(() => {
+    setSpeechSupported(canSpeak());
+    try {
+      const saved = window.localStorage.getItem("iicpa_tour_voice");
+      if (saved === "off") setTourVoiceOn(false);
+    } catch {
+      /* storage may be blocked */
+    }
+  }, []);
+
+  // Read each tour step aloud while the tour is open and the speaker is on.
+  useEffect(() => {
+    if (!isTourOpen || !tourVoiceOn) return;
+    const step = DIGITAL_HUB_TOUR_STEPS[tourStepIndex] || DIGITAL_HUB_TOUR_STEPS[0];
+    const intro = tourStepIndex === 0 ? "Hi, this is Digital Hub, your learning space at IICPA. " : "";
+    speak(`${intro}${step.title}. ${step.description}`);
+  }, [isTourOpen, tourStepIndex, tourVoiceOn]);
+
+  useEffect(() => {
+    if (!isTourOpen) stopSpeaking();
+  }, [isTourOpen]);
+
+  const toggleTourVoice = useCallback(() => {
+    setTourVoiceOn((on) => {
+      const next = !on;
+      try {
+        window.localStorage.setItem("iicpa_tour_voice", next ? "on" : "off");
+      } catch {
+        /* ignore */
+      }
+      if (!next) stopSpeaking();
+      return next;
+    });
+  }, []);
+
+  // Stop topic read-aloud when the topic changes or the page closes.
+  useEffect(() => {
+    stopSpeaking();
+    setListenState("idle");
+  }, [selectedTopic?._id, selectedCaseStudy?._id, selectedAssignment?._id]);
+  useEffect(() => () => stopSpeaking(), []);
+
+  const handleListen = useCallback(() => {
+    if (listenState === "playing") {
+      pauseSpeaking();
+      setListenState("paused");
+      return;
+    }
+    if (listenState === "paused") {
+      resumeSpeaking();
+      setListenState("playing");
+      return;
+    }
+    const text = topicContentRef.current?.innerText || "";
+    if (!text.trim()) return;
+    const title = selectedTopic?.title ? `${selectedTopic.title}. ` : "";
+    setListenState("playing");
+    speak(`${title}${text}`, { onEnd: () => setListenState("idle") });
+  }, [listenState, selectedTopic?.title]);
+
+  const handleStopListen = useCallback(() => {
+    stopSpeaking();
+    setListenState("idle");
+  }, []);
 
   const openTour = useCallback(() => {
     setTourStepIndex(0);
@@ -2146,7 +2218,13 @@ export default function DigitalHubClient({
         );
         console.log("Quiz API response:", response.data);
 
-        if (response.data.success && response.data.quiz) {
+        // A quiz with no questions is treated as "no quiz"; otherwise it can
+        // never be submitted and the topic could never be completed.
+        if (
+          response.data.success &&
+          response.data.quiz &&
+          (response.data.quiz.questions || []).length > 0
+        ) {
           const quiz = response.data.quiz as QuizData;
           const randomizedQuestions = getRandomQuestions(
             quiz.questions || [],
@@ -2179,6 +2257,7 @@ export default function DigitalHubClient({
   const handlePlayClassInModal = useCallback(
     async (cls: ClassSessionItem, link: string, live: boolean) => {
       if (recordedClassDownloadId) return;
+      markAttendance(cls._id, live ? "live" : "recorded", "class");
       setRecordedClassDownloadId(cls._id);
       setRecordedClassProgress(0);
 
@@ -2369,6 +2448,19 @@ export default function DigitalHubClient({
       API_BASE,
     ],
   );
+
+  // Deep link from the student dashboard (Videos tab / simulations):
+  // /digital-hub/<course>/<chapter>?topic=<topicId> opens that topic once.
+  const deepLinkTopicDoneRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkTopicDoneRef.current || typeof window === "undefined") return;
+    const wanted = new URLSearchParams(window.location.search).get("topic");
+    if (!wanted || !topics.length) return;
+    const found = topics.find((t) => String(t?._id) === wanted);
+    if (!found) return;
+    deepLinkTopicDoneRef.current = true;
+    handleTopicSelect(found);
+  }, [topics, handleTopicSelect]);
 
   // Handle case study selection
   const handleCaseStudySelect = (caseStudy: CaseStudy) => {
@@ -3001,6 +3093,14 @@ export default function DigitalHubClient({
       setToastMessage(message);
       setShowToast(true);
       setTimeout(() => setShowToast(false), 3500);
+      // The coin update failing must not stop the topic from being completed.
+      if (selectedTopic?._id) {
+        markProgressItemComplete(
+          "topic",
+          selectedTopic._id,
+          "Quiz submitted and topic marked as complete.",
+        );
+      }
     }
   }, [
     API_BASE,
@@ -5005,6 +5105,29 @@ export default function DigitalHubClient({
                             : "Watch Live Class"}
                         </button>
                       ) : null}
+                      {/* Listen – reads this topic aloud with the browser's own voice */}
+                      {speechSupported ? (
+                        <span className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={handleListen}
+                            className="inline-flex items-center gap-2 rounded-full bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
+                            title="Read this topic aloud"
+                          >
+                            {listenState === "playing" ? <Pause className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                            {listenState === "playing" ? "Pause" : listenState === "paused" ? "Resume" : "Listen"}
+                          </button>
+                          {listenState !== "idle" ? (
+                            <button
+                              type="button"
+                              onClick={handleStopListen}
+                              className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                            >
+                              Stop
+                            </button>
+                          ) : null}
+                        </span>
+                      ) : null}
                     </div>
                   ) : null}
 
@@ -5050,11 +5173,9 @@ export default function DigitalHubClient({
                     }`}
                     style={{ fontFamily: DIGITAL_HUB_FONT_STACK }}
                   >
-                    <div
+                    <StableHtml
                       ref={topicContentRef}
-                      dangerouslySetInnerHTML={{
-                        __html: topicContentWithCredBanners,
-                      }}
+                      html={topicContentWithCredBanners}
                     />
 
                     <TopicLessonsDisplay
@@ -5309,7 +5430,7 @@ export default function DigitalHubClient({
                       </div>
                     )}
 
-                    {(previousTopic || nextTopic) && (
+                    {(previousTopic || nextTopic || (selectedTopic && !isDemo)) && (
                       <div className="mt-8 flex items-center justify-between gap-4">
                         <div>
                           {previousTopic ? (
@@ -5375,6 +5496,41 @@ export default function DigitalHubClient({
                             >
                               <span>Next Topic</span>
                               <span aria-hidden="true">→</span>
+                            </button>
+                          ) : selectedTopic?._id &&
+                            !isDemo &&
+                            !isSelectedTopicCompleted ? (
+                            // Last topic of the chapter (or a one-topic chapter):
+                            // there is no "Next Topic" button, so without this the
+                            // topic could only be completed through a portal quiz.
+                            // Topics without a quiz stayed "pending" for ever and
+                            // case studies / certificate never unlocked.
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (quizData && !quizSubmitted) {
+                                  setToastMessage(
+                                    "Please complete the quiz before finishing this topic.",
+                                  );
+                                  setShowToast(true);
+                                  setTimeout(() => setShowToast(false), 3000);
+                                  return;
+                                }
+                                markProgressItemComplete(
+                                  "topic",
+                                  selectedTopic._id,
+                                  "Topic marked as completed.",
+                                );
+                              }}
+                              disabled={Boolean(quizData && !quizSubmitted)}
+                              className={`inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white transition-all ${
+                                quizData && !quizSubmitted
+                                  ? "bg-slate-400 cursor-not-allowed"
+                                  : "bg-emerald-600 hover:bg-emerald-700"
+                              }`}
+                            >
+                              <span>Mark Topic Complete</span>
+                              <span aria-hidden="true">✓</span>
                             </button>
                           ) : null}
                         </div>
@@ -5537,14 +5693,10 @@ export default function DigitalHubClient({
                                   )}
                                 {content.type === "rich" &&
                                   content.richTextContent && (
-                                    <div
+                                    <StableHtml
                                       className="digital-hub-content text-slate-700"
                                       ref={topicContentRef}
-                                      dangerouslySetInnerHTML={{
-                                        __html: normalizeDigitalHubContent(
-                                          content.richTextContent,
-                                        ),
-                                      }}
+                                      html={normalizeDigitalHubContent(content.richTextContent)}
                                     />
                                   )}
                               </div>
@@ -6076,14 +6228,10 @@ export default function DigitalHubClient({
                                     )}
                                   {content.type === "rich" &&
                                     content.richTextContent && (
-                                      <div
+                                      <StableHtml
                                         className="digital-hub-content text-slate-700"
                                         ref={topicContentRef}
-                                        dangerouslySetInnerHTML={{
-                                          __html: normalizeDigitalHubContent(
-                                            content.richTextContent,
-                                          ),
-                                        }}
+                                        html={normalizeDigitalHubContent(content.richTextContent)}
                                       />
                                     )}
                                 </div>
@@ -6581,14 +6729,27 @@ export default function DigitalHubClient({
                     {activeTourStep.title}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => closeTour()}
-                  className="rounded-full p-2 text-slate-400 transition-colors hover:bg-white hover:text-slate-600"
-                  aria-label="Close tour"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+                <div className="flex items-center gap-1">
+                  {speechSupported ? (
+                    <button
+                      type="button"
+                      onClick={toggleTourVoice}
+                      className={`rounded-full p-2 transition-colors hover:bg-white ${tourVoiceOn ? "text-blue-600" : "text-slate-400"}`}
+                      aria-label={tourVoiceOn ? "Turn voice off" : "Turn voice on"}
+                      title={tourVoiceOn ? "Voice on – click to mute" : "Voice off – click to hear the tour"}
+                    >
+                      {tourVoiceOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => closeTour()}
+                    className="rounded-full p-2 text-slate-400 transition-colors hover:bg-white hover:text-slate-600"
+                    aria-label="Close tour"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
               </div>
             </div>
 

@@ -83,6 +83,39 @@ const splitLesson = (text, parts) => {
   return Array.from({ length: parts }, (_, i) => chunks[i % chunks.length] || "");
 };
 
+// ---------------------------------------------------------------------------
+// Answer-quality gate for AI questions. A question is kept only when
+//  - it has 4 different options, a valid answer index and no "all/none of the above";
+//  - its "source" (the lesson sentence the AI quoted as proof) really is in the
+//    lesson text, so question and answer come from the verified course content;
+//  - the question and its correct answer share real words with the lesson
+//    (drops off-topic / general-knowledge questions).
+// ---------------------------------------------------------------------------
+const STOP = new Set("the a an and or of to in on for is are was were be by with as at from that this which what who whom whose when where why how it its into than then there their they them can will shall may must should would could not no yes all any each per under over upto up out about".split(" "));
+const tokens = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9%.\s]/g, " ")
+    .split(/\s+/)
+    .map((w) => w.replace(/^\.+|\.+$/g, ""))
+    .filter((w) => w.length > 2 && !STOP.has(w));
+
+export const isGroundedQuestion = (q, lessonText) => {
+  if (!q || typeof q.question !== "string" || !Array.isArray(q.options) || q.options.length !== 4) return false;
+  const opts = q.options.map((o) => String(o || "").trim());
+  if (opts.some((o) => !o) || new Set(opts.map((o) => o.toLowerCase())).size !== 4) return false;
+  if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3) return false;
+  if (opts.some((o) => /\b(all|none|both) of the (above|these)\b/i.test(o))) return false;
+  const lesson = new Set(tokens(lessonText));
+  if (!lesson.size) return true; // nothing to check against
+  const src = tokens(q.source);
+  if (src.length < 3) return false;
+  const inLesson = src.filter((w) => lesson.has(w)).length / src.length;
+  if (inLesson < 0.8) return false;
+  const topical = new Set([...tokens(q.question), ...tokens(opts[q.answer])].filter((w) => lesson.has(w)));
+  return topical.size >= 2;
+};
+
 const toBankQuestion = (q) => ({
   question: q.question,
   options: q.options,
@@ -278,6 +311,7 @@ async function runBank(jobId, { topicId, total, shuffleCount, mode, ctx, lessonT
       const parsed = normalizeAssistJson(parseJsonLoose(raw));
       for (const q of parsed?.questions || []) {
         if (collected.length >= total) break;
+        if (!isGroundedQuestion(q, lessonText)) continue; // not provable from the lesson / off-topic
         const key = questionKey(q.question);
         if (!key || seen.has(key)) continue;
         seen.add(key);
@@ -437,6 +471,7 @@ async function runFinalBank(jobId, { courseId, courseTitle, plan, total, mode })
       let taken = 0;
       for (const q of parsed?.questions || []) {
         if (collected.length >= total || taken >= count) break;
+        if (!isGroundedQuestion(q, chapter.text)) continue; // not provable from the chapter / off-topic
         const key = questionKey(q.question);
         if (!key || seen.has(key)) continue;
         seen.add(key);

@@ -119,7 +119,16 @@ export default function VerifyCertificate() {
                 <tr><td>Name</td><td><b>{data.studentName}</b></td></tr>
                 <tr><td>{data.isPackage ? 'Programme' : 'Course'}</td><td>{data.courseTitle}</td></tr>
                 {data.isPackage && data.coursesIncluded && data.coursesIncluded.length ? (
-                  <tr><td>Courses included</td><td>{data.coursesIncluded.join(', ')}</td></tr>
+                  <tr><td>Courses included</td><td>{data.coursesIncluded.length} courses (course-wise record below)</td></tr>
+                ) : null}
+                {!data.isPackage && data.courseRecord && data.courseRecord.topics ? (
+                  <tr>
+                    <td>Course coverage</td>
+                    <td>
+                      {data.courseRecord.chapters} chapters, {data.courseRecord.topics} topics
+                      {data.courseRecord.topicsCompleted != null ? ` \u2013 ${data.courseRecord.topicsCompleted} of ${data.courseRecord.topics} topics completed` : ''}
+                    </td>
+                  </tr>
                 ) : null}
                 {data.courseCategory ? <tr><td>Category</td><td>{data.courseCategory}</td></tr> : null}
                 {data.courseLevel ? <tr><td>Course level</td><td>{data.courseLevel}</td></tr> : null}
@@ -144,6 +153,50 @@ export default function VerifyCertificate() {
                 {data.status === 'revoked' ? <tr><td>Revoked on</td><td>{data.revokedAt ? new Date(data.revokedAt).toLocaleDateString('en-IN', { dateStyle: 'long' }) : '-'} {data.revokeReason ? `(${data.revokeReason})` : ''}</td></tr> : null}
               </tbody>
             </table>
+
+            {data.isPackage && Array.isArray(data.courseBreakdown) && data.courseBreakdown.length ? (
+              <div style={{ marginTop: 18 }}>
+                <b>Course-wise record</b>
+                <p className={styles.muted} style={{ margin: '4px 0 8px' }}>
+                  Every course in this programme, with the topics completed and the Final Assessment result of this certificate holder.
+                </p>
+                <div style={{ overflowX: 'auto' }}>
+                  <table className={styles.kv} style={{ minWidth: 520 }}>
+                    <tbody>
+                      <tr style={{ fontWeight: 600, background: '#f2f6fb' }}>
+                        <td style={{ width: 'auto', color: '#1f2a3d' }}>#</td>
+                        <td style={{ color: '#1f2a3d' }}>Course</td>
+                        <td style={{ color: '#1f2a3d' }}>Topics completed</td>
+                        <td style={{ color: '#1f2a3d' }}>Final Assessment</td>
+                      </tr>
+                      {data.courseBreakdown.map((c, i) => (
+                        <tr key={c.courseId || i}>
+                          <td style={{ width: 'auto' }}>{i + 1}</td>
+                          <td>
+                            <b>{c.title}</b>
+                            <div className={styles.muted} style={{ fontSize: 12 }}>
+                              {[c.category, c.level, c.chapters ? `${c.chapters} chapters` : ''].filter(Boolean).join(' \u00b7 ')}
+                            </div>
+                          </td>
+                          <td>{c.topicsCompleted != null ? `${c.topicsCompleted} / ${c.topics}` : `${c.topics} topics`}</td>
+                          <td>
+                            {c.exam && c.exam.passed ? (
+                              <span style={{ color: '#11743b', fontWeight: 600 }}>
+                                Passed {"\u2013"} Level {c.exam.level}{c.exam.score != null ? `, ${c.exam.score}%` : ''}
+                              </span>
+                            ) : c.exam ? (
+                              <span className={styles.muted}>Not taken / not passed</span>
+                            ) : (
+                              <span className={styles.muted}>-</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
 
             {/* PDF fingerprint check switched off: students download the portal's own
                 certificate design, which is a different file from the emailed exam PDF,

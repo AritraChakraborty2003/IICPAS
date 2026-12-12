@@ -116,7 +116,7 @@ export const getClassesForStudent = async (req, res) => {
     }
 
     const student = await Student.findById(studentId)
-      .select("course batchId")
+      .select("course batchId courseAccessOverrides")
       .lean();
 
     if (!student) {
@@ -131,6 +131,15 @@ export const getClassesForStudent = async (req, res) => {
         String(id)
       )
     );
+    // Courses an admin unlocked for the student count too (same rule as the
+    // Live Session / webinar list).
+    if (Array.isArray(student.courseAccessOverrides)) {
+      student.courseAccessOverrides.forEach((entry) => {
+        if (entry && !entry.isLocked && entry.courseId) {
+          purchasedCourseIds.add(String(entry.courseId));
+        }
+      });
+    }
 
     if (purchasedCourseIds.size === 0) {
       return res.status(200).json([]);
@@ -148,8 +157,11 @@ export const getClassesForStudent = async (req, res) => {
     // course; a class scheduled for specific batch(es) is only visible to
     // students assigned to one of those batches.
     const studentBatchId = student.batchId ? String(student.batchId) : null;
+    // A student who has not been put in any batch yet still sees the classes
+    // of the courses they bought (before, they saw "No live classes").
     classes = classes.filter((c) => {
       if (!Array.isArray(c.batch) || c.batch.length === 0) return true;
+      if (!studentBatchId) return true;
       return c.batch.some((b) => String(b?._id || b) === studentBatchId);
     });
 

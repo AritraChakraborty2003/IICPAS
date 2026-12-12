@@ -31,6 +31,8 @@ import chatbotLeadRoutes from "./routes/chatbotLeadRoutes.js";
 //Import Routes For Content
 import testimonialRoutes from "./routes/TestimonialRoutes.js";
 import courseRoutes from "./routes/Content/courseRoutes.js";
+import courseOutlineRoutes from "./routes/courseOutlineRoutes.js";
+import calendarRoutes from "./routes/calendarRoutes.js";
 import chapterRoutes from "./routes/Content/chapterRoutes.js";
 import topicRoutes from "./routes/Content/topicRoutes.js";
 import quizRoutes from "./routes/Content/quizRoutes.js";
@@ -41,6 +43,7 @@ import aiCourseRoutes from "./routes/aiCourseRoutes.js";
 import assessmentRoutes from "./routes/assessmentRoutes.js";
 import LiveSessionRoutes from "./routes/LiveSessionRoutes/LiveSessionRoutes.js";
 import classRoutes from "./routes/ClassManagementRoutes/classRoutes.js";
+import attendanceRoutes from "./routes/attendanceRoutes.js";
 import courseLevelsRoutes from "./routes/courseLevelsRoutes.js";
 import groupPricingRoutes from "./routes/groupPricingRoutes.js";
 import specialOfferRoutes from "./routes/specialOfferRoutes.js";
@@ -195,12 +198,15 @@ app.use("/api", leadRoutes);
 app.use("/", JobAdminRoutes);
 app.use("/api/live-sessions", LiveSessionRoutes);
 app.use("/api/classes", classRoutes);
+app.use("/api/attendance", attendanceRoutes);
 app.use("/", JobApplyRoutes);
 
 //Content Routes
 app.use("/testimonials", testimonialRoutes);
 app.use("/api/testimonials", testimonialRoutes);
 app.use("/api/courses", courseRoutes);
+app.use("/api/course-outline", courseOutlineRoutes); // live outline + designed syllabus / brochure PDFs
+app.use("/api/calendar", calendarRoutes); // institute calendar + student bell notifications
 app.use("/api/chapters", chapterRoutes);
 app.use("/api/topics", topicRoutes);
 app.use("/api/quizzes", quizRoutes);

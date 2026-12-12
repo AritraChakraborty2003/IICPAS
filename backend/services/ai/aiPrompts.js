@@ -425,6 +425,9 @@ Rules:
 - Exactly 4 options per question, one clearly correct; distractors must be plausible and similar in length. Never use "All of the above" or "None of the above".
 - Vary the position of the correct option (A, B, C and D roughly equally).
 - Keep questions under 40 words and options under 20 words. The explanation is one short sentence saying why the answer is correct.
+- Every question must be about the subject of this course and lesson. Never write general-knowledge, arithmetic-only or test questions unrelated to the course (for example "What is 2 + 2?").
+- Verify before you write: find the exact lesson sentence(s) that prove the correct answer and copy them, word for word, into "source". Work out every figure step by step from the lesson's own numbers and check that exactly one option matches. If the lesson does not clearly prove one single answer, skip that point and write a different question.
+- Make sure no distractor is also correct under the lesson text (including partly correct "both"/"either" style options).
 ${x.avoid?.length ? `\nThese questions already exist in the bank. Do NOT repeat or rephrase them:\n${x.avoid.map((q) => `- ${q}`).join("\n")}\n` : ""}
 Course: ${x.courseTitle || ""}
 Chapter: ${x.chapterTitle || ""}
@@ -436,7 +439,7 @@ ${x.lessonText}
 """
 
 ${JSON_RULES} Use exactly this shape:
-{ "questions": [ { "question": string, "options": [string, string, string, string], "answer": number (0-based index of the correct option), "explanation": string } ] }`;
+{ "questions": [ { "question": string, "options": [string, string, string, string], "answer": number (0-based index of the correct option), "explanation": string, "source": string (the lesson sentence(s) that prove the answer, copied word for word) } ] }`;
 
 // ---------------------------------------------------------------------------
 // Assignments / case studies generated from a lesson and saved to its chapter

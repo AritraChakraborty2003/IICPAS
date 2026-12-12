@@ -1,5 +1,6 @@
 "use client";
 
+import { markAttendance } from "../../lib/markAttendance";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -57,6 +58,7 @@ export default function LiveClassListTab({
       return;
     }
 
+    markAttendance(cls._id, "live", "class");
     setDownloadingClassId(cls._id);
     setDownloadProgress(0);
 

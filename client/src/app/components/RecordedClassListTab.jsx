@@ -1,5 +1,6 @@
 "use client";
 
+import { markAttendance } from "../../lib/markAttendance";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import {
@@ -225,6 +226,7 @@ export default function RecordedClassListTab({ student }) {
                         <button
                           onClick={() => {
                             if (!cls.recordingUrl) return;
+                            markAttendance(cls._id, "recorded", "class");
                             window.open(
                               cls.recordingUrl,
                               "_blank",

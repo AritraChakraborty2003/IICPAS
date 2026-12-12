@@ -122,7 +122,7 @@ export default function NewsTab() {
               <div className="md:w-2/3 space-y-4">
                 <div className="flex justify-between items-start">
                   <h3 className="text-xl font-semibold text-gray-800">{item.title}</h3>
-                  <span className="text-sm text-gray-500">{formatDate(item.createdAt)}</span>
+                  {item.createdAt ? <span className="text-sm text-gray-500">{formatDate(item.createdAt)}</span> : null}
                 </div>
                 <p className="whitespace-pre-line text-gray-700 text-sm">{item.descr}</p>
 
