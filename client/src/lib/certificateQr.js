@@ -19,8 +19,18 @@ const QR_BOX_BY_TYPE = {
   "cca-level-1-and-2": { x: 1444, y: 110, size: 142 },
 };
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ||
-  (process.env.NEXT_PUBLIC_API_URL ? `${process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, '')}/api` : 'https://api.iicpa.in/api');
+// The live site sets the API address WITHOUT "/api" (e.g. https://api.iicpa.in),
+// local setups often WITH it. Always end in exactly one "/api", like lib/apiBase.js.
+const withApi = (raw) => {
+  const b = String(raw || '').trim().replace(/\/+$/, '');
+  return /\/api$/i.test(b) ? b : `${b}/api`;
+};
+const API_BASE = withApi(
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_BASE ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    'https://api.iicpa.in'
+);
 const API = API_BASE.replace(/\/+$/, '');
 const STUDENT_TOKEN_KEYS = ['token', 'studentToken', 'authToken', 'userToken'];
 
